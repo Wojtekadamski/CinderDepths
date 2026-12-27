@@ -74,6 +74,7 @@ public final class Game {
         public final Relic first,second;public final String title,description;
         Synergy(Relic a,Relic b,String t,String d){first=a;second=b;title=t;description=d;}
     }
+    public enum Ending { NONE, SEAL, RELEASE }
     public enum RunMode { CLASSIC("Klasyk"), ENDLESS("Bez końca"), DAILY("Wyzwanie dnia");public final String title;RunMode(String t){title=t;} }
     public enum Weapon { EMBER("POCISK"),BLADE("MIECZ"),SPEAR("WŁÓCZNIA"),BLAST("WYBUCH");public final String title;Weapon(String title){this.title=title;} }
     public enum Difficulty {
@@ -141,7 +142,7 @@ public final class Game {
             return lo<=hi;
         }
     }
-    public enum Mode { MENU,SETTINGS,CLASSES,TUTORIAL,PLAY,RELIC,SHOP,REPLACE,DEVELOP,SKILLS,PAUSE,DEAD,VICTORY,STATS,EVENT,PROFILE }
+    public enum Mode { MENU,SETTINGS,CLASSES,TUTORIAL,PLAY,RELIC,SHOP,REPLACE,DEVELOP,SKILLS,PAUSE,DEAD,VICTORY,STATS,EVENT,PROFILE,STORY,ENDING }
     public static final class Room {
         public final int x,y,seed; public RoomType type=RoomType.FIGHT;
         public boolean seen,cleared,taken,secretRevealed,shopHealed,shopRerolled; public int distance;
@@ -181,7 +182,7 @@ public final class Game {
     public final ArrayList<Hazard> hazards=new ArrayList<>();public final ArrayList<FriendlyRay> friendlyRays=new ArrayList<>();
     public final EnumMap<Relic,Integer> relics=new EnumMap<>(Relic.class);
     public final ArrayList<Relic> inventory=new ArrayList<>();public static final int CAPACITY=6;
-    public RunMode runMode=RunMode.CLASSIC;public Difficulty difficulty=Difficulty.NORMAL;public Relic pendingRelic;public Mode offerMode;public Weapon weapon=Weapon.EMBER;public int forcedReplaceSlot=-1;public float slashTime,slashX,slashY,blastTime,blastX,blastY,blastRadius=52,eclipseBuff;public int attackCount;
+    public Ending ending=Ending.NONE;public RunMode runMode=RunMode.CLASSIC;public Difficulty difficulty=Difficulty.NORMAL;public Relic pendingRelic;public Mode offerMode;public Weapon weapon=Weapon.EMBER;public int forcedReplaceSlot=-1;public float slashTime,slashX,slashY,blastTime,blastX,blastY,blastRadius=52,eclipseBuff;public int attackCount;
     public int level=1,xp,points;public boolean levelPrompt,autoAttack;
     public Specialization specialization=Specialization.NONE;
     public float abilityCd,abilityTime,abilityFlash,trapClock;public int trapWave;
@@ -206,7 +207,7 @@ public final class Game {
     public void startDaily(DailyChallenge daily,long id){start(daily.hero,"Wędrowiec",daily.seed,daily.difficulty,RunMode.DAILY,0,id,daily.day);}
     public void start(Hero h,String name,long seed,Difficulty difficulty,RunMode runStyle,int unlockMask,long id,long day){
         if(runStyle==RunMode.DAILY){DailyChallenge daily=DailyChallenge.forDay(day);if(seed!=daily.seed||h!=daily.hero||difficulty!=daily.difficulty)throw new IllegalArgumentException("Invalid daily run");unlockMask=0;}
-        runId=id;dailyEpochDay=runStyle==RunMode.DAILY?day:-1;runUnlockMask=unlockMask&15;
+        ending=Ending.NONE;runId=id;dailyEpochDay=runStyle==RunMode.DAILY?day:-1;runUnlockMask=unlockMask&15;
         eliteKills=secretsVisited=runChronicleMask=0;Arrays.fill(killsByType,0);
         specialization=Specialization.NONE;abilityCd=abilityTime=abilityFlash=0;
         this.runMode=runStyle;
@@ -387,9 +388,13 @@ public final class Game {
         if(current.type==RoomType.EVENT&&!current.taken){mode=Mode.EVENT;return;}
         if(current.type==RoomType.BOSS&&current.cleared){
             if(!current.taken&&current.offers!=null){mode=Mode.RELIC;return;}
-            if(isFinalFloor()){mode=Mode.VICTORY;event=5;return;}
+            if(isFinalFloor()){mode=runMode==RunMode.CLASSIC?Mode.ENDING:Mode.VICTORY;event=4;return;}
             if(floor<Integer.MAX_VALUE)floor++;hp=Math.min(maxHp,hp+2);generate();enter(rooms.get(0),-1);event=4;
         }
+    }
+    public boolean chooseEnding(Ending choice){
+        if(choice==null||choice==Ending.NONE||mode!=Mode.ENDING||runMode!=RunMode.CLASSIC||current==null||current.type!=RoomType.BOSS||!current.cleared||!current.taken||!isFinalFloor())return false;
+        ending=choice;mode=Mode.VICTORY;event=5;return true;
     }
     public void chooseRelic(int i){
         if((mode!=Mode.RELIC&&mode!=Mode.SHOP)||current==null||current.taken||current.offers==null||i<0||i>2)return;
@@ -482,7 +487,7 @@ public final class Game {
     public boolean castAbility(){
         if(!abilityReady())return false;
         float boost=abilityPower();
-        abilityCd=abilityCooldown();abilityFlash=.40f;event=4;
+        abilityCd=abilityCooldown();abilityFlash=.40f;event=6;
         switch(ability()){
             case SHADOW:
                 float[] moved=move(x,y,aimX*100*boost,aimY*100*boost,R);

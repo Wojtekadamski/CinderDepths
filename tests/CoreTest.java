@@ -4,6 +4,7 @@ import java.util.*;
 public final class CoreTest{
     static int checks;
     static void ok(boolean b,String label){if(!b)throw new AssertionError(label);checks++;}
+    private static int[] toInts(short[] in){int[] out=new int[in.length];for(int i=0;i<in.length;i++)out[i]=in[i];return out;}
     public static void main(String[] args){
         for(int seed=0;seed<500;seed++){
             Game g=new Game();g.start(Game.Hero.values()[seed%6],"Test",seed,Game.Difficulty.values()[seed%3]);
@@ -34,7 +35,7 @@ public final class CoreTest{
                 g.enemies.get(0).hp=0;g.step(.016f,0,0,0,0,false);ok(boss.cleared&&g.mode==Game.Mode.RELIC&&boss.offers.length==3&&boss.offers[2].isWeapon()&&boss.offers[0].isBossExclusive()&&boss.offers[0].ordinal()==Game.Relic.GOLEM_CORE.ordinal()+f-1,"boss drops artifact");
                 g.chooseRelic(0);ok(boss.taken&&g.inventory.size()==f,"boss loot");
                 if(g.mode==Game.Mode.DEVELOP){ok(g.points>0,"boss level point");g.mode=Game.Mode.PLAY;}
-                g.interact();ok(f==Game.FLOORS?g.mode==Game.Mode.VICTORY:g.floor==f+1,"next floor/victory");
+                g.interact();if(f==Game.FLOORS){ok(g.mode==Game.Mode.ENDING,"classic final choice");ok(g.chooseEnding(seed%2==0?Game.Ending.SEAL:Game.Ending.RELEASE),"classic ending selected");}ok(f==Game.FLOORS?g.mode==Game.Mode.VICTORY:g.floor==f+1,"next floor/victory");
             }
         }
         Game g=new Game();g.start(Game.Hero.MAGE,"Test",5);ok(g.pierce==2,"mage passive");
@@ -250,6 +251,27 @@ public final class CoreTest{
         try{Game restoredDaily=RunSave.decode(RunSave.encode(d1));ok(restoredDaily.runMode==Game.RunMode.DAILY&&restoredDaily.dailyEpochDay==daily.day&&restoredDaily.runId==123&&restoredDaily.isFinalFloor(),"daily checkpoint");}catch(java.io.IOException ex){throw new AssertionError(ex);}
         profile.record(d1,false);d1.mode=Game.Mode.DEAD;profile.record(d1,true);ok(profile.bestDaily(daily.day)==456&&profile.dailyFinished==1,"daily personal best and completion");
         d2.score=300;profile.record(d2,false);ok(profile.bestDaily(daily.day)==456,"daily lower score does not replace");
+        // Original musical arrangements are finite, stereo, audible, distinct and seamless.
+        Set<Integer> audioFingerprints=new HashSet<>();
+        for(int track=0;track<ScoreSynth.TRACKS;track++){
+            short[] pcm=ScoreSynth.render(track);ok(pcm.length%2==0&&pcm.length>ScoreSynth.RATE*2*10&&pcm.length<ScoreSynth.RATE*2*60,"music duration");
+            int peak=0;double sum=0;for(short sample:pcm){peak=Math.max(peak,Math.abs((int)sample));sum+=(double)sample*sample;}
+            ok(peak>4000&&peak<32000&&Math.sqrt(sum/pcm.length)>300,"music audible and unclipped");
+            ok(Math.abs(pcm[0]-pcm[pcm.length-2])<4&&Math.abs(pcm[1]-pcm[pcm.length-1])<4,"loop boundary");
+            ok(audioFingerprints.add(Arrays.hashCode(pcm)),"distinct score");
+        }
+        for(int event=1;event<=6;event++){short[] clip=ScoreSynth.effect(event);ok(clip.length>1000&&clip.length<ScoreSynth.RATE&&Arrays.stream(toInts(clip)).anyMatch(v->Math.abs(v)>1000),"audible sound effect");}
+        g.start(Game.Hero.PALADIN,"Story",621,Game.Difficulty.NORMAL,Game.RunMode.CLASSIC,0,9876,-1);g.floor=Game.FLOORS;g.generate();
+        Game.Room finale=g.rooms.stream().filter(r->r.type==Game.RoomType.BOSS).findFirst().orElseThrow();g.enter(finale,0);g.enemies.clear();finale.cleared=true;finale.taken=true;
+        ok(!g.chooseEnding(Game.Ending.SEAL),"cannot choose ending before portal");g.interact();ok(g.mode==Game.Mode.ENDING&&RunSave.canSave(g),"finale reversible safe choice");
+        ok(g.chooseEnding(Game.Ending.RELEASE)&&g.ending==Game.Ending.RELEASE&&g.mode==Game.Mode.VICTORY,"release ending");ok(!g.chooseEnding(Game.Ending.SEAL),"ending choice cannot be repeated");
+        MetaProfile endings=new MetaProfile();endings.record(g,true);ok(endings.endingMask==2,"release epilogue tracked");
+        g.start(Game.Hero.PALADIN,"Story",622,Game.Difficulty.NORMAL,Game.RunMode.CLASSIC,0,9877,-1);g.floor=Game.FLOORS;g.generate();finale=g.rooms.stream().filter(r->r.type==Game.RoomType.BOSS).findFirst().orElseThrow();g.enter(finale,0);g.enemies.clear();finale.cleared=true;finale.taken=true;g.interact();g.chooseEnding(Game.Ending.SEAL);endings.record(g,true);ok(endings.endingMask==3,"both epilogues unlocked");
+        try{
+            byte[] updated=endings.encode();ok(MetaProfile.decode(updated).endingMask==3,"profile v2 ending persistence");
+            java.io.ByteArrayOutputStream priorProfile=new java.io.ByteArrayOutputStream();priorProfile.write(updated,0,68);priorProfile.write(updated,69,updated.length-69-8);byte[] plain=priorProfile.toByteArray();plain[7]=1;java.util.zip.CRC32 c0=new java.util.zip.CRC32();c0.update(plain);priorProfile.reset();priorProfile.write(plain);new java.io.DataOutputStream(priorProfile).writeLong(c0.getValue());
+            ok(MetaProfile.decode(priorProfile.toByteArray()).endingMask==0&&MetaProfile.decode(priorProfile.toByteArray()).classicWins==2,"profile v1 migration");
+        }catch(java.io.IOException e){throw new AssertionError(e);}
         try{
             g.start(Game.Hero.MAGE,"Save",12345,Game.Difficulty.HARD,Game.RunMode.ENDLESS);g.floor=12;g.generate();g.enter(g.rooms.get(0),-1);
             g.gainXp(600);g.spendStat(Game.Stat.DAMAGE);g.learn(6);g.apply(Game.Relic.SPEAR);g.apply(Game.Relic.GOLEM_CORE);g.x=150;g.y=200;g.coins=18;g.score=1515;g.kills=24;g.hp=3;g.attackCount=13;g.mode=Game.Mode.SKILLS;ok(g.chooseSpecialization(Game.Specialization.POWER),"power specialization at level three");g.abilityCd=5.5f;g.mode=Game.Mode.PLAY;

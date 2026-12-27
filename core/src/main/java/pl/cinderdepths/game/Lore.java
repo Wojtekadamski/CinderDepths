@@ -21,6 +21,17 @@ public final class Lore {
         "Paladyn chroni ostatnią iskrę zakonu; jeśli zgaśnie, zgaśnie całe miasto.",
         "Bard zbiera głosy zaginionych, by świat nie zapomniał, kim byli."
     };
+    public static final String[] SCENES={
+        "Ostatni płomień znika za kamienną bramą. Golem czuwa nad grobowcami królów. Pierwszy fragment pieczęci spoczywa za jego strażą.",
+        "Golem runął, a pierwszy fragment zaświecił. Głębiej kamienie śpiewają głosami zmarłych. Kryształowy Strażnik zamyka drogę do ich pamięci.",
+        "Wspomnienia wyjawiają, że wieczny ogień żądał ofiary. Wśród popękanych posadzek płonie Słońce Popiołu, wspomnienie nocy, w której świat stracił świt.",
+        "Wśród wygasłych żarów słychać nieznany puls. Królowa Roju, dawna zielarka, osłania swoje dzieci przed ostatnim światłem.",
+        "Cztery fragmenty srebrzą się w twojej dłoni. Wyrocznia czeka pod pękniętą pieczęcią. To, co w niej spoczywa, zna imię każdego Wędrowca."
+    };
+    public static final String ENDING_INTRO="Wyrocznia milknie. Węglowe Serce bije za pieczęcią. Teraz rozumiesz: nie było źródłem klątwy, lecz jej więzieniem. Pięć fragmentów może odnowić barierę… albo ją rozewrzeć.";
+    public static final String SEAL_END="Złożone fragmenty stapiają się ze sobą. Serce zapada w ciszę, a nad miastami po raz pierwszy od lat pojawia się świt. Wędrowiec odchodzi, wiedząc, że kiedyś ktoś znów będzie musiał strzec ognia.";
+    public static final String RELEASE_END="Rozłamujesz ostatnią pieczęć. Popiół rozpada się w świetle, które wypełnia twoje żyły. Miasta odzyskują ogień — lecz z głębi dobiega nowy, nienazwany głos. Następny Wędrowiec może być zmuszony powstrzymać ciebie.";
+    public static final String ENDLESS_SCENE="Złamana bariera otwiera szczelinę. Znane kształty powracają, ale nie są już odbiciem pamięci. Każdy obrót spirali prowadzi głębiej. Nie ma ostatniego piętra.";
     public static final String[] ENEMY_NAMES={"Żuk popiołu","Widmo","Zarodnik","Szarżownik","Strzelec","Ćma","Węglowy Golem","Kryształowy Strażnik","Słońce Popiołu","Królowa Roju","Wyrocznia Popiołu"};
     public static final String[] ENEMY_LORE={"Gromadzi popiół przy mogiłach.","Głos uwięziony w wypalonym ciele.","Rozrzuca spory, które zaraziły kryptę.","Sygnał szarży poprzedza gwałtowny ruch.","Celuje przed strzałem; unikaj linii.","Szybkie, nieregularne ruchy.","Dawny obrońca królewskich grobowców.","Strażnik zaklętych wspomnień.","Płomień, który pamięta katastrofę.","Była zielarka; przywołuje potomstwo.","Strażnik prawdy o pieczęci."};
 }

@@ -23,7 +23,7 @@ public final class MainActivity extends Activity {
     private static final String API="https://api.github.com/repos/Wojtekadamski/CinderDepths/releases?per_page=20";
     private static final Pattern TAG=Pattern.compile("v[0-9]+\\.[0-9]+\\.[0-9]+(?:-alpha|-beta)?-build([0-9]+)");
     @Override public void onCreate(Bundle state){
-        super.onCreate(state);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);immersive();
+        super.onCreate(state);setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);immersive();
         view=new GameView(this);setContentView(view);
         long now=System.currentTimeMillis(),last=getPreferences(MODE_PRIVATE).getLong("lastUpdate",0);
         if(now-last>24*60*60*1000L)checkUpdates(false);
@@ -32,6 +32,7 @@ public final class MainActivity extends Activity {
         View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|
         View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus){immersive();if(view!=null)view.returnedFromDialog();}}
+    @Override protected void onResume(){super.onResume();if(view!=null)view.resumeAudio();}
     @Override protected void onPause(){super.onPause();if(view!=null)view.suspend();}
     @Override protected void onDestroy(){updates.shutdownNow();if(view!=null)view.dispose();super.onDestroy();}
     @Override public void onBackPressed(){if(view!=null)view.back();else super.onBackPressed();}

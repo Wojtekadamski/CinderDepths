@@ -1,6 +1,6 @@
 # Cinder Depths
 
-Oryginalny, natywny dungeon crawler roguelike na Androida. Wersja **0.9.0-alpha**.
+Oryginalny, natywny dungeon crawler roguelike na Androida. Wersja **1.0.0-alpha**.
 
 ## Uruchomienie
 1. Otwórz Android Studio → **Get from VCS** → `https://github.com/Wojtekadamski/CinderDepths.git`.
@@ -25,7 +25,7 @@ Pięć proceduralnych pięter (Krypta, Kryształy, Żar, Rojowisko, Wyrocznia), 
 Na ekranie tworzenia postaci wybierz Klasyk (5 pięter i finał) lub Bez końca (brak finałowego piętra, generacja kolejnych cykli pięciu biomów i ich bossów aż do śmierci, rosnące HP wrogów i tempo bossów). Liczba pokoi na piętrze pozostaje ograniczona do 15, żeby nie przeciążać urządzenia. Rekordy trybów są osobne. Każdy unikat bossa może być wyposażony tylko raz; po kolejnej pętli możesz ponownie zdobyć wcześniej porzucony unikat.
 
 ## Rozwój postaci
-EXP za zabicia: zależy od typu wroga, piętra i trudności (Normalny ×1, Trudny ×1,18, Koszmar ×1,38). Rosnące progi poziomów. Każdy awans przyznaje jeden wspólny punkt rozwoju do wydania na HP, obrażenia, ruch, tempo, blok albo krytyk, lub w drzewku trzech gałęzi (przetrwanie, siła ognia oraz unikalna gałąź klasy). Dziewięć węzłów na klasę; kolejne poziomy gałęzi wymagają poprzedniego węzła. Niewydane punkty można wykorzystać później. Statystyki i umiejętności trwają tylko w aktualnej wyprawie. Oprawa: własne oryginalne grafiki pixel art, krótkie efekty dźwiękowe; bez muzyki i bez obcych zasobów. Gra nie wymaga internetu poza okresowym sprawdzaniem nowych publicznych wydań GitHuba. Kliknij Sprawdź aktualizacje w menu, aby przejść do nowszego podpisanego APK; Android sam potwierdza instalację.
+EXP za zabicia: zależy od typu wroga, piętra i trudności (Normalny ×1, Trudny ×1,18, Koszmar ×1,38). Rosnące progi poziomów. Każdy awans przyznaje jeden wspólny punkt rozwoju do wydania na HP, obrażenia, ruch, tempo, blok albo krytyk, lub w drzewku trzech gałęzi (przetrwanie, siła ognia oraz unikalna gałąź klasy). Dziewięć węzłów na klasę; kolejne poziomy gałęzi wymagają poprzedniego węzła. Niewydane punkty można wykorzystać później. Statystyki i umiejętności trwają tylko w aktualnej wyprawie. Oprawa: własne oryginalne grafiki pixel art, efekty i muzyka syntezowane w kodzie; bez zewnętrznych sampli. Gra nie wymaga internetu poza okresowym sprawdzaniem nowych publicznych wydań GitHuba. Kliknij Sprawdź aktualizacje w menu, aby przejść do nowszego podpisanego APK; Android sam potwierdza instalację.
 
 ## Aktywne zdolności i synergie (0.7.0)
 MOC / RB uruchamia zdolność klasy tylko w aktywnej walce. Czas odnowienia nie resetuje się przy przejściu między pokojami. Efekty czasowe kończą się po walce; wszystkie obrażenia szanują mury.
@@ -59,9 +59,15 @@ Otwórz **Profil i kronika** w menu. Pięć zakładek zawiera 10 osiągnięć, c
 Postęp jest zapisany lokalnie (osobny plik z CRC i atomowym zapisem); ostatnie 64 identyfikatory wypraw i ich liczniki chronią przed podwójnym zaliczaniem tego samego checkpointu. Wyzwanie dnia korzysta z daty UTC, stałej klasy, trudności Trudny i deterministycznego układu pięciu pięter (mapy i oferty niezależne od przebiegu walki); autoatak i relikwie z meta-odblokowań są wyłączone. Rekordy dzienne pozostają lokalne, dla ostatnich 32 dat. Nie ma jeszcze rankingu online. Rozpoczęcie wyzwania zastępuje zwykły checkpoint tylko po potwierdzeniu.
  
 ### Ostatnia Iskra
-Dawne królestwo odkryło Węglowe Serce, które miało dać wieczne życie. Wchłonęło światło, a zmarłych przemieniło w potwory. Sześciu Wędrowców Popiołu szuka fragmentów pieczęci, która chroni ostatnie miasta. Każdy ma inną motywację. W sekretnych pokojach odzyskujesz zapiski dotyczące kolejnych biomów: Krypty, Kryształów, Żaru, Rojowiska i Wyroczni. W Profilu → Kronika znajdziesz prolog oraz odkryte części historii. Sceny między piętrami i wybór finału będą dodawane w kolejnym etapie.
+Dawne królestwo odkryło Węglowe Serce, które miało dać wieczne życie. Wchłonęło światło, a zmarłych przemieniło w potwory. Sześciu Wędrowców Popiołu szuka fragmentów pieczęci, która chroni ostatnie miasta. Każdy ma inną motywację. W sekretnych pokojach odzyskujesz zapiski dotyczące kolejnych biomów: Krypty, Kryształów, Żaru, Rojowiska i Wyroczni. W Profilu → Kronika znajdziesz prolog oraz odkryte części historii. W trybie klasycznym sceny między piętrami prowadzą do wyboru finału: odnowienie pieczęci lub uwolnienie Serca. Epilogi odblokowują się osobno w Kronice. W Bez końca pęknięcie rzeczywistości otwiera kolejny cykl; wyzwania dzienne nie mają przerywników.
 
 Zapis v4 przechowuje identyfikator wyprawy, statystyki per typ wroga, odkryte kroniki i reguły wyzwania dziennego. Wcześniejsze zapisy v1–v3 nadal działają. Przy starszym zapisie nie odtwarzamy nieznanych typów wcześniej pokonanych wrogów.
+
+## Oprawa i finał (1.0.0 alpha)
+- Autorska proceduralna partytura **Ostatnia Iskra** zawiera 11 stereo pętli: menu, pięć biomów i pięć wariantów walk z bossami. Każdy ma odmienny rytm, tonację/modalność i brzmienie. Synteza PCM odbywa się w tle, bez transmisji sieciowej ani zapożyczonych nagrań. Sześć efektów dźwiękowych podkreśla strzał, zwycięstwo nad wrogiem, trafienie/unik, nagrodę, finał i moc klasy.
+- Osobne ustawienia muzyki (włącz/wyłącz, cztery poziomy głośności) i efektów, pauza dźwięku przy przejściu aplikacji w tło lub pauzie. Dźwięk respektuje Audio Focus Androida.
+- Buforowane, proceduralne posadzki z ornamentami biomów, statyczne i ruchome drobiny światła, animacja postaci i wrogów, liczby obrażeń, subtelne wstrząsy. Opcja „Ogranicz ruch” wyłącza wstrząsy, dynamiczne drobiny i zmniejsza błyski. Ostrzeżenia mechanik pozostają czytelne.
+- Sceny „Ostatnia Iskra” można wyłączyć w ustawieniach; finał klasycznej wyprawy zawsze wymaga decyzji. Oba zakończenia są zapamiętywane w Profil → Kronika → Epilogi. Wyzwanie dzienne pozostaje rozgrywką ze wspólnymi regułami bez wyboru fabularnego. Profile v1 migrują do v2, zapis wyprawy pozostaje zgodny z v1–v4.
 
 ## Zapis lokalny i przygotowanie chmury
 Od 0.6.0 stan wyprawy jest zapisywany po osiągnięciu bezpiecznego pokoju (w pamięci prywatnej aplikacji). Z pauzy można wybrać Zapisz i wyjdź po oczyszczeniu pokoju; Kontynuuj w menu odtwarza wszystkie artefakty, statystyki, poziom, deterministyczny układ lochu i stan generatora. Zamknięcie w trakcie walki wraca do ostatniego bezpiecznego punktu; śmierć lub porzucenie usuwa zapis. Format wersjonowany z CRC32 i walidacją, przenośny między JVM/Android. Wspólny silnik przeniesiony do modułu :core.

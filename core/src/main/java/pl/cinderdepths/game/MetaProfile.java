@@ -6,7 +6,7 @@ import java.util.zip.CRC32;
 
 /** Local lifetime profile. High-water marks prevent replaying a checkpoint from awarding progress twice. */
 public final class MetaProfile {
-    private static final int MAGIC=0x43445031,VERSION=1,MAX_RUNS=64,MAX_DAYS=32,MAX_BYTES=65536;
+    private static final int MAGIC=0x43445031,VERSION=2,MAX_RUNS=64,MAX_DAYS=32,MAX_BYTES=65536;
     public enum Achievement {
         FIRST_BOSS("Pierwsza pieczęć","Pokonaj pierwszego bossa"),
         KILLS_50("Zmiotka popiołu","Pokonaj 50 wrogów"),
@@ -22,7 +22,7 @@ public final class MetaProfile {
         Achievement(String t,String d){title=t;description=d;}
     }
     public long totalKills,totalEliteKills,totalSecrets,totalRuns,classicWins,dailyFinished;
-    public int deepestEndless,wonHeroes,chronicleMask;
+    public int deepestEndless,wonHeroes,chronicleMask,endingMask;
     public final long[] enemyKills=new long[11];
     private final LinkedHashMap<Long,Progress> runs=new LinkedHashMap<>();
     private final TreeMap<Long,Integer> dailyBest=new TreeMap<>();
@@ -65,7 +65,7 @@ public final class MetaProfile {
         }
         if(finish&&p.finalFlag==0&&(g.mode==Game.Mode.VICTORY||g.mode==Game.Mode.DEAD)){
             p.finalFlag=1;changed=true;
-            if(g.runMode==Game.RunMode.CLASSIC&&g.mode==Game.Mode.VICTORY){classicWins++;wonHeroes|=1<<g.hero.ordinal();}
+            if(g.runMode==Game.RunMode.CLASSIC&&g.mode==Game.Mode.VICTORY){classicWins++;wonHeroes|=1<<g.hero.ordinal();if(g.ending!=Game.Ending.NONE)endingMask|=1<<(g.ending.ordinal()-1);}
             if(g.runMode==Game.RunMode.DAILY)dailyFinished++;
         }
         return changed;
@@ -74,7 +74,7 @@ public final class MetaProfile {
         ByteArrayOutputStream body=new ByteArrayOutputStream();
         try(DataOutputStream out=new DataOutputStream(body)){
             out.writeInt(MAGIC);out.writeInt(VERSION);out.writeLong(totalKills);out.writeLong(totalEliteKills);out.writeLong(totalSecrets);out.writeLong(totalRuns);out.writeLong(classicWins);out.writeLong(dailyFinished);
-            out.writeInt(deepestEndless);out.writeInt(wonHeroes);out.writeInt(chronicleMask);for(long count:enemyKills)out.writeLong(count);
+            out.writeInt(deepestEndless);out.writeInt(wonHeroes);out.writeInt(chronicleMask);out.writeByte(endingMask);for(long count:enemyKills)out.writeLong(count);
             out.writeInt(runs.size());for(var e:runs.entrySet()){Progress p=e.getValue();out.writeLong(e.getKey());out.writeInt(p.kills);out.writeInt(p.elite);out.writeInt(p.secrets);out.writeByte(p.finalFlag);for(int count:p.enemies)out.writeInt(count);}
             out.writeInt(dailyBest.size());for(var e:dailyBest.entrySet()){out.writeLong(e.getKey());out.writeInt(e.getValue());}
         }
@@ -85,9 +85,9 @@ public final class MetaProfile {
         int payload=saved.length-8;CRC32 crc=new CRC32();crc.update(saved,0,payload);
         if(new DataInputStream(new ByteArrayInputStream(saved,payload,8)).readLong()!=crc.getValue())throw new IOException("Profile checksum mismatch");
         try(DataInputStream in=new DataInputStream(new ByteArrayInputStream(saved,0,payload))){
-            if(in.readInt()!=MAGIC||in.readInt()!=VERSION)throw new IOException("Profile version");
+            if(in.readInt()!=MAGIC)throw new IOException("Profile version");int version=in.readInt();if(version<1||version>VERSION)throw new IOException("Profile version");
             MetaProfile m=new MetaProfile();m.totalKills=count(in.readLong());m.totalEliteKills=count(in.readLong());m.totalSecrets=count(in.readLong());m.totalRuns=count(in.readLong());m.classicWins=count(in.readLong());m.dailyFinished=count(in.readLong());
-            m.deepestEndless=num(in.readInt());m.wonHeroes=num(in.readInt());m.chronicleMask=num(in.readInt());
+            m.deepestEndless=num(in.readInt());m.wonHeroes=num(in.readInt());m.chronicleMask=num(in.readInt());if(version>=2){m.endingMask=in.readUnsignedByte();if((m.endingMask&~3)!=0)throw new IOException("Ending flags");}
             if((m.wonHeroes&~63)!=0||(m.chronicleMask&~31)!=0||m.classicWins>m.totalRuns||m.dailyFinished>m.totalRuns||m.totalEliteKills>m.totalKills)throw new IOException("Profile flags");
             for(int i=0;i<m.enemyKills.length;i++)m.enemyKills[i]=count(in.readLong());
             int n=num(in.readInt());if(n>MAX_RUNS)throw new IOException("Too many run marks");

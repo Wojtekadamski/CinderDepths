@@ -11,7 +11,7 @@ public final class RunSave {
     public static boolean canSave(Game g){
         return g!=null&&g.current!=null&&g.current.cleared&&g.hp>0&&g.enemies.isEmpty()
                 &&(g.current.type!=Game.RoomType.BOSS||g.current.taken)
-                &&(g.mode==Game.Mode.PLAY||g.mode==Game.Mode.PAUSE||g.mode==Game.Mode.DEVELOP||g.mode==Game.Mode.SKILLS||g.mode==Game.Mode.STATS);
+                &&(g.mode==Game.Mode.PLAY||g.mode==Game.Mode.PAUSE||g.mode==Game.Mode.DEVELOP||g.mode==Game.Mode.SKILLS||g.mode==Game.Mode.STATS||g.mode==Game.Mode.STORY||g.mode==Game.Mode.ENDING);
     }
     public static byte[] encode(Game g) throws IOException {
         if(!canSave(g))throw new IOException("Checkpoint requires a cleared room");
