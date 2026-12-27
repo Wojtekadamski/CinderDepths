@@ -1,6 +1,6 @@
 # Cinder Depths
 
-Oryginalny, natywny dungeon crawler roguelike na Androida. Wersja **0.7.0-alpha**.
+Oryginalny, natywny dungeon crawler roguelike na Androida. Wersja **0.8.0-alpha**.
 
 ## Uruchomienie
 1. Otwórz Android Studio → **Get from VCS** → `https://github.com/Wojtekadamski/CinderDepths.git`.
@@ -43,6 +43,16 @@ Cztery kombinacje aktywują dodatkową mechanikę, gdy oba artefakty są wyposa�
 - Ślad błyskawicy + Rdzeń Golema: Piorunujący unik — promień 95, +25% obrażeń fali.
 - Oko komety + Oko Zaćmienia: Gwiezdne zaćmienie — 4,5 s premii po krytyku.
 Usunięcie jednego składnika usuwa synergię. Ekran STAT pokazuje aktywne kombinacje.
+
+## Rozbudowane lochy (0.8.0)
+Każde piętro zachowuje limit 9–15 pokoi. Układ ma gwarantowany cykl z alternatywną drogą, a jeden pokój z dodatkową nagrodą jest ukryty za pękniętym murem. Pozostałe nowe rodzaje:
+- **Sekret:** podejdź do pęknięcia w oczyszczonym pokoju i wybierz SEKRET / B, następnie przejdź przez odsłonięte drzwi. Pokój nie pojawia się na minimapie przed odkryciem. Zawiera darmowy artefakt z zachowaniem 6 slotów.
+- **Elita:** jeden złoto oznaczony przeciwnik na piętrze ma 80% więcej HP, 18% wyższą szybkość i ostrzeganą salwę w ośmiu kierunkach. Nagroda 1,65 × EXP, 80 punktów i 2 monety.
+- **Pułapki:** cyklicznie zapowiadane przez pomarańczowe pola kolce zadają obrażenia dopiero po 0,9 s. Znikają po oczyszczeniu pokoju.
+- **Wydarzenie:** ołtarz (1 HP za 5 monet), studnia (3 monety za 2 HP) lub kartograf (2 monety za odkrycie sekretu). Wybór można odrzucić; każde wydarzenie jest jednorazowe.
+- **Kupiec:** oprócz artefaktu za 6 monet, jedno leczenie 2 HP za 3 monety oraz jednorazowa wymiana oferty za 4 monety. Usługi i sekret nie odnawiają się po przejściu między pokojami.
+
+Zapis v3 przechowuje odkrycie sekretu, decyzję wydarzenia i wykorzystanie usług kupca. Zapisy v1/v2 zachowują poprzedni układ bieżącego piętra i otrzymują nowe pokoje od kolejnego piętra.
 
 ## Zapis lokalny i przygotowanie chmury
 Od 0.6.0 stan wyprawy jest zapisywany po osiągnięciu bezpiecznego pokoju (w pamięci prywatnej aplikacji). Z pauzy można wybrać Zapisz i wyjdź po oczyszczeniu pokoju; Kontynuuj w menu odtwarza wszystkie artefakty, statystyki, poziom, deterministyczny układ lochu i stan generatora. Zamknięcie w trakcie walki wraca do ostatniego bezpiecznego punktu; śmierć lub porzucenie usuwa zapis. Format wersjonowany z CRC32 i walidacją, przenośny między JVM/Android. Wspólny silnik przeniesiony do modułu :core.

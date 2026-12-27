@@ -7,7 +7,7 @@ import java.util.zip.CRC32;
 /** Versioned, platform-independent safe-room checkpoint. No Java object deserialization. */
 public final class RunSave {
     public static final int MAX_BYTES=64*1024;
-    private static final int MAGIC=0x43445231,VERSION=2;
+    private static final int MAGIC=0x43445231,VERSION=3;
     public static boolean canSave(Game g){
         return g!=null&&g.current!=null&&g.current.cleared&&g.hp>0&&g.enemies.isEmpty()
                 &&(g.current.type!=Game.RoomType.BOSS||g.current.taken)
@@ -28,7 +28,7 @@ public final class RunSave {
             int skills=0;for(int i=0;i<9;i++)if(g.skillUnlocked[i])skills|=1<<i;out.writeShort(skills);
             out.writeByte(g.rooms.size());out.writeByte(g.rooms.indexOf(g.current));
             for(Game.Room r:g.rooms){
-                out.writeInt(r.x);out.writeInt(r.y);out.writeInt(r.seed);out.writeByte(r.type.ordinal());out.writeBoolean(r.seen);out.writeBoolean(r.cleared);out.writeBoolean(r.taken);out.writeByte(r.distance);
+                out.writeInt(r.x);out.writeInt(r.y);out.writeInt(r.seed);out.writeByte(r.type.ordinal());out.writeBoolean(r.seen);out.writeBoolean(r.cleared);out.writeBoolean(r.taken);out.writeByte(r.distance);out.writeByte((r.secretRevealed?1:0)|(r.shopHealed?2:0)|(r.shopRerolled?4:0));
                 if(r.offers==null)out.writeByte(0);else{out.writeByte(r.offers.length);for(Game.Relic item:r.offers)out.writeByte(item.ordinal());}
                 for(Game.Room exit:r.exits)out.writeByte(exit==null?-1:g.rooms.indexOf(exit));
                 out.writeByte(r.obstacles.size());for(Game.Obstacle o:r.obstacles){out.writeByte(o.type.ordinal());out.writeFloat(o.x);out.writeFloat(o.y);out.writeFloat(o.w);out.writeFloat(o.h);}
@@ -56,18 +56,30 @@ public final class RunSave {
             long invested=0;for(Game.Stat st:Game.Stat.values()){int amount=nonneg(in.readInt());if(amount>0)g.investments.put(st,amount);invested+=amount;}
             int skills=in.readUnsignedShort();require((skills&~511)==0,"skills");for(int i=0;i<9;i++){g.skillUnlocked[i]=(skills&(1<<i))!=0;if(g.skillUnlocked[i]&&i%3!=0)require(g.skillUnlocked[i-1],"skill prerequisites");}
             require(invested+Integer.bitCount(skills)+(long)g.points==(long)g.level-1,"progression budget");
-            int n=in.readUnsignedByte(),at=in.readUnsignedByte();require(n==Game.roomCount(g.floor)&&at<n,"rooms/current");int[][] exits=new int[n][4];int starts=0,bosses=0,treasures=0,shops=0;
+            int n=in.readUnsignedByte(),at=in.readUnsignedByte();require(n==Game.roomCount(g.floor)&&at<n,"rooms/current");int[][] exits=new int[n][4];int starts=0,bosses=0,treasures=0,shops=0,secrets=0,events=0,elites=0,traps=0;
             for(int i=0;i<n;i++){
                 int x=in.readInt(),y=in.readInt(),seed=in.readInt();require(Math.abs((long)x)<30&&Math.abs((long)y)<30,"room location");
                 Game.Room r=new Game.Room(x,y,seed);r.type=readEnum(in,Game.RoomType.values());r.seen=in.readBoolean();r.cleared=in.readBoolean();r.taken=in.readBoolean();r.distance=in.readUnsignedByte();require(r.distance<n,"room distance");
-                switch(r.type){case START:starts++;break;case BOSS:bosses++;break;case TREASURE:treasures++;break;case SHOP:shops++;break;default:break;}
+                if(version>=3){int flags=in.readUnsignedByte();require((flags&~7)==0,"room flags");r.secretRevealed=(flags&1)!=0;r.shopHealed=(flags&2)!=0;r.shopRerolled=(flags&4)!=0;
+                    require(!r.secretRevealed||r.type==Game.RoomType.SECRET,"secret flag");require((!r.shopHealed&&!r.shopRerolled)||r.type==Game.RoomType.SHOP,"shop flags");}
+                else require(r.type.ordinal()<=Game.RoomType.BOSS.ordinal(),"legacy room type");
+                require(r.type!=Game.RoomType.SECRET||(!r.seen&&!r.taken||r.secretRevealed),"undiscovered secret state");
+                switch(r.type){case START:starts++;break;case BOSS:bosses++;break;case TREASURE:treasures++;break;case SHOP:shops++;break;case SECRET:secrets++;break;case EVENT:events++;break;case ELITE:elites++;break;case TRAP:traps++;break;default:break;}
                 int offers=in.readUnsignedByte();require(offers==0||offers==3,"offers");if(offers>0){r.offers=new Game.Relic[offers];for(int j=0;j<offers;j++)r.offers[j]=readEnum(in,Game.Relic.values());}
                 for(int d=0;d<4;d++){int e=in.readByte();require(e>=-1&&e<n&&e!=i,"exit index");exits[i][d]=e;}
                 int obs=in.readUnsignedByte();require(obs<=4,"obstacles");for(int j=0;j<obs;j++){Game.ObstacleType kind=readEnum(in,Game.ObstacleType.values());float ox=finite(in.readFloat(),0,Game.W),oy=finite(in.readFloat(),0,Game.H),w=finite(in.readFloat(),1,Game.W),h=finite(in.readFloat(),1,Game.H);require(ox+w<=Game.W&&oy+h<=Game.H,"obstacle bounds");r.obstacles.add(new Game.Obstacle(ox,oy,w,h,kind));}
                 require(g.grid.put(Game.key(x,y),r)==null,"duplicate room");g.rooms.add(r);
             }
             require(starts==1&&bosses==1&&treasures==1&&shops==1&&g.rooms.get(0).type==Game.RoomType.START,"room types");
+            boolean legacy=secrets==0&&events==0&&elites==0&&traps==0;
+            require(legacy||(version>=3&&secrets==1&&events==1&&elites==1&&traps==1),"expanded room types");
+            for(Game.Room r:g.rooms){
+                if(r.type==Game.RoomType.SECRET||r.type==Game.RoomType.SHOP||r.type==Game.RoomType.TREASURE)require(r.cleared&&r.offers!=null,"reward room");
+                if(r.type==Game.RoomType.EVENT)require(r.cleared&&r.offers==null,"event room");
+            }
             for(int i=0;i<n;i++)for(int d=0;d<4;d++)if(exits[i][d]>=0){int j=exits[i][d];Game.Room r=g.rooms.get(i),e=g.rooms.get(j);require(exits[j][(d+2)%4]==i&&e.x==r.x+Game.DX[d]&&e.y==r.y+Game.DY[d],"nonreciprocal exit");r.exits[d]=e;}
+            int edges=0;for(Game.Room r:g.rooms){int degree=0;for(Game.Room e:r.exits)if(e!=null)degree++;edges+=degree;if(r.type==Game.RoomType.SECRET)require(degree==1,"secret entrance");}
+            require(legacy||edges/2>=n,"alternative route");
             Set<Game.Room> visited=Collections.newSetFromMap(new IdentityHashMap<>());ArrayDeque<Game.Room> q=new ArrayDeque<>();q.add(g.rooms.get(0));visited.add(g.rooms.get(0));while(!q.isEmpty())for(Game.Room e:q.remove().exits)if(e!=null&&visited.add(e))q.add(e);require(visited.size()==n,"disconnected map");
             g.current=g.rooms.get(at);require(g.current.cleared&&g.current.seen&&(g.current.type!=Game.RoomType.BOSS||g.current.taken),"unsafe room");require(!g.blocked(g.x,g.y,Game.R),"blocked position");
             g.hp=hp;g.rebuildStats(null);require(hp>=1&&hp<=g.maxHp,"hp");g.hp=hp;

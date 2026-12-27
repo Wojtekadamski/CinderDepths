@@ -11,7 +11,7 @@ public final class CoreTest{
                 ok(g.rooms.size()==Game.roomCount(f),"room count");
                 Set<Game.Room> visited=new HashSet<>();ArrayDeque<Game.Room> q=new ArrayDeque<>();q.add(g.rooms.get(0));visited.add(g.rooms.get(0));
                 while(!q.isEmpty()){Game.Room r=q.remove();for(int d=0;d<4;d++)if(r.exits[d]!=null){ok(r.exits[d].exits[(d+2)%4]==r,"bidirectional");if(visited.add(r.exits[d]))q.add(r.exits[d]);}
-                    if(r.type==Game.RoomType.FIGHT||r.type==Game.RoomType.BOSS){
+                    if(r.type.combat()){
                         ok(r.obstacles.stream().anyMatch(o->o.type==Game.ObstacleType.WALL),"wall");
                         ok(r.obstacles.stream().anyMatch(o->o.type==Game.ObstacleType.PIT),"pit");
                         for(Game.Obstacle o:r.obstacles){ok(!o.overlaps(Game.W/2,Game.H/2,37),"boss center clear");
@@ -23,6 +23,12 @@ public final class CoreTest{
                 ok(g.rooms.stream().filter(r->r.type==Game.RoomType.BOSS).count()==1,"boss");
                 ok(g.rooms.stream().filter(r->r.type==Game.RoomType.TREASURE).count()==1,"treasure");
                 ok(g.rooms.stream().filter(r->r.type==Game.RoomType.SHOP).count()==1,"shop");
+                for(Game.RoomType type:new Game.RoomType[]{Game.RoomType.SECRET,Game.RoomType.EVENT,Game.RoomType.ELITE,Game.RoomType.TRAP})
+                    ok(g.rooms.stream().filter(r->r.type==type).count()==1,"new room "+type);
+                int edges=g.rooms.stream().mapToInt(r->(int)Arrays.stream(r.exits).filter(Objects::nonNull).count()).sum()/2;
+                ok(edges>=g.rooms.size(),"at least one loop");
+                Game.Room hidden=g.rooms.stream().filter(r->r.type==Game.RoomType.SECRET).findFirst().orElseThrow();
+                ok(!hidden.secretRevealed&&!hidden.seen&&Arrays.stream(hidden.exits).filter(Objects::nonNull).count()==1,"secret hidden and has one entrance");
                 Game.Room boss=g.rooms.stream().filter(r->r.type==Game.RoomType.BOSS).findFirst().orElseThrow();
                 g.enter(boss,2);ok(g.enemies.size()==1&&g.enemies.get(0).type==Game.FIRST_BOSS+f-1,"boss type");
                 g.enemies.get(0).hp=0;g.step(.016f,0,0,0,0,false);ok(boss.cleared&&g.mode==Game.Mode.RELIC&&boss.offers.length==3&&boss.offers[2].isWeapon()&&boss.offers[0].isBossExclusive()&&boss.offers[0].ordinal()==Game.Relic.GOLEM_CORE.ordinal()+f-1,"boss drops artifact");
@@ -183,6 +189,39 @@ public final class CoreTest{
         ok(g.blastRadius==95&&shocked.hp<100,"shock step expanded wave");
         g.start(Game.Hero.WARRIOR,"Crit",42);g.apply(Game.Relic.GEM);g.apply(Game.Relic.ECLIPSE_EYE);g.onPlayerHit(new Game.Enemy(2,220,200,100,15,99),true);
         ok(g.eclipseBuff==4.5f,"star crit timing");g.inventory.remove(Game.Relic.GEM);g.rebuildStats(null);ok(g.eclipseBuff==3,"synergy buff limited after removal");
+        // A hidden entrance needs discovery; a secret chest, elite, trap, and events have unique behavior.
+        g.start(Game.Hero.WARRIOR,"Dungeon",82);
+        Game.Room secret=g.rooms.stream().filter(r->r.type==Game.RoomType.SECRET).findFirst().orElseThrow();
+        Game.Room parent=Arrays.stream(secret.exits).filter(Objects::nonNull).findFirst().orElseThrow();g.enter(parent,-1);g.mode=Game.Mode.PLAY;g.enemies.clear();parent.cleared=true;
+        int dir=0;while(parent.exits[dir]!=secret)dir++;
+        ok(!g.visibleExit(parent,dir)&&!g.revealSecret(dir),"can't reveal from center");
+        g.x=dir==1?Game.W-14:dir==3?14:Game.W/2;g.y=dir==0?14:dir==2?Game.H-14:Game.H/2;g.roomLock=0;
+        g.step(.05f,Game.DX[dir],Game.DY[dir],0,0,false);ok(g.current==parent,"closed secret blocks movement");
+        ok(g.nearbySecret()==dir&&g.revealSecret(dir)&&g.visibleExit(parent,dir),"discover secret");
+        g.step(.05f,Game.DX[dir],Game.DY[dir],0,0,false);ok(g.current==secret&&g.mode==Game.Mode.RELIC,"enter discovered secret");
+        g.chooseRelic(0);ok(secret.taken&&g.inventory.size()==1,"secret artifact once");
+        g.start(Game.Hero.MAGE,"Traps",78);Game.Room trap=g.rooms.stream().filter(r->r.type==Game.RoomType.TRAP).findFirst().orElseThrow();g.enter(trap,1);g.trapClock=0;g.updateTraps(.01f);
+        ok(g.hazards.size()==1&&g.hazards.get(0).type==Game.HazardType.SPIKE&&g.hazards.get(0).warning>0,"telegraphed spikes");
+        Game.Hazard spike=g.hazards.get(0);g.x=spike.x;g.y=spike.y;g.guard=0;int trapHp=g.hp;g.updateHazards(.2f);ok(g.hp==trapHp,"warning harmless");g.updateHazards(1f);g.updateHazards(.01f);ok(g.hp==trapHp-1,"active spikes hurt");
+        g.enemies.forEach(e->e.hp=0);g.invuln=10;g.step(.016f,0,0,0,0,false);ok(trap.cleared&&g.hazards.isEmpty(),"trap stops after clear");
+        g.start(Game.Hero.WARRIOR,"Elite",72);Game.Room elite=g.rooms.stream().filter(r->r.type==Game.RoomType.ELITE).findFirst().orElseThrow();g.enter(elite,1);
+        Game.Enemy strong=g.enemies.stream().filter(e->e.elite).findFirst().orElseThrow();ok(g.enemies.stream().filter(e->e.elite).count()==1,"exactly one elite");
+        strong.eliteCd=0;g.enemyStep(strong,.01f);ok(strong.eliteWarning>0,"elite warning");int shots=g.shots.size();g.enemyStep(strong,1f);ok(g.shots.size()>=shots+8,"elite radial volley");
+        int oldCoins=g.coins,oldScore=g.score;strong.hp=0;g.step(.01f,0,0,0,0,false);ok(g.coins>=oldCoins+2&&g.score>=oldScore+80,"elite bonus");
+        g.start(Game.Hero.WARRIOR,"Shop",77);Game.Room shop2=g.rooms.stream().filter(r->r.type==Game.RoomType.SHOP).findFirst().orElseThrow();g.enter(shop2,1);g.interact();g.coins=12;g.hp=g.maxHp-3;
+        ok(g.shopHeal()&&g.hp==g.maxHp-1&&g.coins==9&&!g.shopHeal(),"shop heal once");
+        Set<Game.Relic> oldOffers=new HashSet<>(Arrays.asList(shop2.offers));ok(g.shopReroll()&&g.coins==5&&!g.shopReroll()&&!oldOffers.equals(new HashSet<>(Arrays.asList(shop2.offers))),"shop reroll once");
+        g.cancelOffer();
+        try{
+            Game shopRestored=RunSave.decode(RunSave.encode(g));ok(shopRestored.current.shopHealed&&shopRestored.current.shopRerolled,"shop state persisted");
+        }catch(java.io.IOException ex){throw new AssertionError(ex);}
+        boolean[] seenEvent=new boolean[3];
+        for(int seed=0;seed<100;seed++){
+            g.start(Game.Hero.WARRIOR,"Event",seed);Game.Room er=g.rooms.stream().filter(r->r.type==Game.RoomType.EVENT).findFirst().orElseThrow();g.enter(er,-1);g.interact();g.coins=5;g.hp=g.maxHp-3;Game.DungeonEvent kind=g.dungeonEvent();seenEvent[kind.ordinal()]=true;
+            int hpBefore=g.hp,coinBefore=g.coins;ok(g.canChooseEvent()&&g.chooseEvent(true)&&er.taken&&!g.chooseEvent(true),"one-time event "+kind);
+            switch(kind){case ALTAR:ok(g.hp==hpBefore-1&&g.coins==coinBefore+5,"altar exchange");break;case WELL:ok(g.hp==hpBefore+2&&g.coins==coinBefore-3,"well exchange");break;case CARTOGRAPHER:ok(g.coins==coinBefore-2&&g.rooms.stream().anyMatch(r->r.secretRevealed),"cartographer reveals secret");break;}
+        }
+        ok(seenEvent[0]&&seenEvent[1]&&seenEvent[2],"all events generated");
         try{
             g.start(Game.Hero.MAGE,"Save",12345,Game.Difficulty.HARD,Game.RunMode.ENDLESS);g.floor=12;g.generate();g.enter(g.rooms.get(0),-1);
             g.gainXp(600);g.spendStat(Game.Stat.DAMAGE);g.learn(6);g.apply(Game.Relic.SPEAR);g.apply(Game.Relic.GOLEM_CORE);g.x=150;g.y=200;g.coins=18;g.score=1515;g.kills=24;g.hp=3;g.attackCount=13;g.mode=Game.Mode.SKILLS;ok(g.chooseSpecialization(Game.Specialization.POWER),"power specialization at level three");g.abilityCd=5.5f;g.mode=Game.Mode.PLAY;
@@ -191,12 +230,13 @@ public final class CoreTest{
             ok(restored.level==g.level&&restored.xp==g.xp&&restored.points==g.points&&restored.skillUnlocked[6]&&restored.score==1515&&restored.kills==24,"portable progression");
             ok(restored.x==150&&restored.y==200&&restored.rooms.size()==g.rooms.size()&&restored.current.seed==g.current.seed,"portable room position and graph");
             ok(restored.rng.nextInt()==g.rng.nextInt(),"future loot RNG preserved");
-            java.io.ByteArrayInputStream raw=new java.io.ByteArrayInputStream(save);java.io.DataInputStream data=new java.io.DataInputStream(raw);
-            data.skipNBytes(27);data.readUTF();data.skipNBytes(77);
-            int off=save.length-raw.available();
-            java.io.ByteArrayOutputStream oldSave=new java.io.ByteArrayOutputStream();oldSave.write(save,0,off);oldSave.write(save,off+5,save.length-off-5-8);
-            byte[] payload=oldSave.toByteArray();payload[7]=1;java.util.zip.CRC32 crc=new java.util.zip.CRC32();crc.update(payload);oldSave.reset();oldSave.write(payload);new java.io.DataOutputStream(oldSave).writeLong(crc.getValue());
-            Game legacy=RunSave.decode(oldSave.toByteArray());ok(legacy.level==g.level&&legacy.specialization==Game.Specialization.NONE&&legacy.abilityCd==0,"v1 checkpoints migrate");
+            // Byte-for-byte fixtures generated by the previous 0.7.0 core using the v2 and v1 layouts.
+            Game legacy=RunSave.decode(Base64.getDecoder().decode("Q0RSMQAAAAEAAAAAAAABq5f47kiKTHdJAwEBAAZMZWdhY3kAAAAEAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAGAAAAAAAAAAUAAAAAQ6oAAENSAAA/gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAENAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOAAAAAAAAAAAA0k1KuwABAQAAAAEHBAIAAAAAAP//////s3weAQAAAAEABQgA/wQAQuxbgkKYLUFCpAAAQngAAAFC9XPUQ4fEO0KiAABCgAAAAEPns2hDizNQQq4AAEJQAAABQ+5WFEK0W0FCkAAAQngAAP////8AAAAAg+sCEgEAAAABAP8AA/8EAEPlSjZDjOlVQtIAAEJAAAABQwoAEkOHa4xCvAAAQkAAAABC7jmeQp23SEKoAABCfAAAAUPuN85CrjtmQpgAAEJcAAD/////AAAAAc/2FZwBAAAAAgAC/wn/AgBDBmBtQ4R6yEKYAABCZAAAAUPvJuhCjlSIQrgAAEKQAAAAAAAAAAAAAVlTcZEBAAAAAQAA/wz/AwBD8L8oQsRYeEKuAABCRAAAAUPt1bxDhdLwQowAAEJoAAABQu5XcEOHDctCoAAAQlgAAAAAAAD////+36TwAQEAAAACAP//AQYEAELRkdhDiDSWQtIAAEJYAAABQvaTsEK2iQdCkgAAQowAAAFD6MCmQpxcKELGAABCkAAAAUPhz4xDiRyYQqYAAEJoAAD//////////uziDT8BAAAAAwD/Bf//BABD7lNeQrr0yUKeAABCUAAAAULYiO5Clps4QrwAAEKIAAAAQ+IZSkOFdvVC0AAAQlAAAABC8x/YQ4QiP0KcAABCaAAAAAAAAQAAAACmd4oZAgABAAEDCgcG////AAAAAAAB/////70Mou0BAAAAAgAKC/8BAwBDC1HwQr3dRkKaAABCgAAAAUPrOIxCxRRXQrIAAEJEAAABQ+bsOEOLBw5CugAAQlQAAP////8AAAACK9RJmwEAAAADAAP///8DAEMRe/FDi9ddQqYAAEJkAAABQ+mQeULCFnRClAAAQlgAAAFC+RiGQrMgT0KyAABCVAAAAAAAAf////4dpH9pAQAAAAMA/w0I/wIAQ+b1gkKhYutCtAAAQoYAAAFD83rcQ4hV9EKEAABCeAAAAAAAAv/////0ABv5AQAAAAMA////CAIAQvZ0nkOMxNJCjAAAQmwAAAFD6yyyQps1ikLEAABCdAAAAAAAAAAAAALTki/lAwABAAIDAQoLBP///wAAAAAC/////kcI31wEAAAABAD///8KAgBD7RgQQrOiV0LAAABCWAAAAUL4vYJCt0lyQsYAAEKAAAAAAAAAdtonwQ=="));
+            ok(legacy.floor==4&&legacy.name.equals("Legacy")&&legacy.specialization==Game.Specialization.NONE&&legacy.abilityCd==0,"v1 checkpoints migrate");
+            Game previous=RunSave.decode(Base64.getDecoder().decode("Q0RSMQAAAAIAAAAAAAABq5f47kiKTHdJAwEBAAZMZWdhY3kAAAAEAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAGAAAAAAAAAAUAAAAAQ6oAAENSAAA/gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFAgAAAAQ0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4AAAAAAAAAAADSTUq7AAEBAAAAAQcEAgAAAAAA//////+zfB4BAAAAAQAFCAD/BABC7FuCQpgtQUKkAABCeAAAAUL1c9RDh8Q7QqIAAEKAAAAAQ+ezaEOLM1BCrgAAQlAAAAFD7lYUQrRbQUKQAABCeAAA/////wAAAACD6wISAQAAAAEA/wAD/wQAQ+VKNkOM6VVC0gAAQkAAAAFDCgASQ4drjEK8AABCQAAAAELuOZ5CnbdIQqgAAEJ8AAABQ+43zkKuO2ZCmAAAQlwAAP////8AAAABz/YVnAEAAAACAAL/Cf8CAEMGYG1DhHrIQpgAAEJkAAABQ+8m6EKOVIhCuAAAQpAAAAAAAAAAAAABWVNxkQEAAAABAAD/DP8DAEPwvyhCxFh4Qq4AAEJEAAABQ+3VvEOF0vBCjAAAQmgAAAFC7ldwQ4cNy0KgAABCWAAAAAAAAP////7fpPABAQAAAAIA//8BBgQAQtGR2EOINJZC0gAAQlgAAAFC9pOwQraJB0KSAABCjAAAAUPowKZCnFwoQsYAAEKQAAABQ+HPjEOJHJhCpgAAQmgAAP/////////+7OINPwEAAAADAP8F//8EAEPuU15CuvTJQp4AAEJQAAABQtiI7kKWmzhCvAAAQogAAABD4hlKQ4V29ULQAABCUAAAAELzH9hDhCI/QpwAAEJoAAAAAAABAAAAAKZ3ihkCAAEAAQMKBwb///8AAAAAAAH/////vQyi7QEAAAACAAoL/wEDAEMLUfBCvd1GQpoAAEKAAAABQ+s4jELFFFdCsgAAQkQAAAFD5uw4Q4sHDkK6AABCVAAA/////wAAAAIr1EmbAQAAAAMAA////wMAQxF78UOL111CpgAAQmQAAAFD6ZB5QsIWdEKUAABCWAAAAUL5GIZCsyBPQrIAAEJUAAAAAAAB/////h2kf2kBAAAAAwD/DQj/AgBD5vWCQqFi60K0AABChgAAAUPzetxDiFX0QoQAAEJ4AAAAAAAC//////QAG/kBAAAAAwD///8IAgBC9nSeQ4zE0kKMAABCbAAAAUPrLLJCmzWKQsQAAEJ0AAAAAAAAAAAAAtOSL+UDAAEAAgMBCgsE////AAAAAAL////+RwjfXAQAAAAEAP///woCAEPtGBBCs6JXQsAAAEJYAAABQvi9gkK3SXJCxgAAQoAAAAAAAAA9LnxR"));
+            ok(previous.floor==4&&previous.specialization==Game.Specialization.POWER&&previous.abilityCd==4&&previous.inventory.contains(Game.Relic.SPEAR),"v2 checkpoints migrate");
+            ok(RunSave.decode(RunSave.encode(previous)).rooms.size()==previous.rooms.size(),"v2 floor re-saved as v3");
+            previous.floor++;previous.generate();ok(previous.rooms.stream().anyMatch(r->r.type==Game.RoomType.SECRET),"legacy run gets new layout next floor");
             CloudMerge.Snapshot local=new CloudMerge.Snapshot(0,2000,100,save),emptyRemote=new CloudMerge.Snapshot(0,0,0,null);
             ok(CloudMerge.plan(local,emptyRemote,null).choice==CloudMerge.Choice.UPLOAD_LOCAL,"first sync empty remote");
             CloudMerge.Snapshot remote=new CloudMerge.Snapshot(1,100,300,save);

@@ -107,7 +107,17 @@ public final class Game {
         {new Skill("Boska osłona","Tarcza odnawia się co 8,5 s"),new Skill("Zapał","Tarcza wraca po oczyszczeniu pokoju"),new Skill("Łaska","Pochłonięcie ciosu leczy 1 HP")},
         {new Skill("Długie echo","Premia po zabójstwie trwa 8 s"),new Skill("Pieśń wojny","Echo: +45% tempa ataku"),new Skill("Hymn życia","Co 5 zabójstw odzyskaj 1 HP")}
     };
-    public enum RoomType { START,FIGHT,TREASURE,SHOP,BOSS }
+    public enum RoomType {
+        START,FIGHT,TREASURE,SHOP,BOSS,SECRET,EVENT,ELITE,TRAP;
+        public boolean combat(){return this==FIGHT||this==BOSS||this==ELITE||this==TRAP;}
+    }
+    public enum DungeonEvent {
+        ALTAR("Ołtarz popiołu","Oddaj 1 HP (musisz mieć co najmniej 2) i zyskaj 5 monet.","ODDAJ KREW"),
+        WELL("Studnia echa","Ofiaruj 3 monety, aby odzyskać 2 HP.","ULECZ"),
+        CARTOGRAPHER("Zagubiony kartograf","Daj 2 monety, aby odkryć ukryty pokój na piętrze.","KUP MAPĘ");
+        public final String title,description,action;
+        DungeonEvent(String t,String d,String a){title=t;description=d;action=a;}
+    }
     public enum ObstacleType { WALL,PIT }
     public static final class Obstacle {
         public final float x,y,w,h;public final ObstacleType type;
@@ -127,15 +137,15 @@ public final class Game {
             return lo<=hi;
         }
     }
-    public enum Mode { MENU,SETTINGS,CLASSES,TUTORIAL,PLAY,RELIC,SHOP,REPLACE,DEVELOP,SKILLS,PAUSE,DEAD,VICTORY,STATS }
+    public enum Mode { MENU,SETTINGS,CLASSES,TUTORIAL,PLAY,RELIC,SHOP,REPLACE,DEVELOP,SKILLS,PAUSE,DEAD,VICTORY,STATS,EVENT }
     public static final class Room {
         public final int x,y,seed; public RoomType type=RoomType.FIGHT;
-        public boolean seen,cleared,taken; public int distance;
+        public boolean seen,cleared,taken,secretRevealed,shopHealed,shopRerolled; public int distance;
         public final Room[] exits=new Room[4]; public Relic[] offers;public final ArrayList<Obstacle> obstacles=new ArrayList<>();
         Room(int x,int y,int seed){this.x=x;this.y=y;this.seed=seed;}
     }
     public static final class Enemy {
-        public final int type;public float x,y,hp,maxHp,r,cool,slow,phase,flash,windup,turn=1,chargeX,chargeY,chargeTime,poisonTime,poisonDamage;public int stage,attackIndex,pattern,volleyLeft,summons;public float volleyTimer,targetX,targetY;
+        public final int type;public boolean elite;public float eliteCd,eliteWarning;public float x,y,hp,maxHp,r,cool,slow,phase,flash,windup,turn=1,chargeX,chargeY,chargeTime,poisonTime,poisonDamage;public int stage,attackIndex,pattern,volleyLeft,summons;public float volleyTimer,targetX,targetY;
         Enemy(int type,float x,float y,float hp,float r,float cool){this.type=type;this.x=x;this.y=y;this.hp=this.maxHp=hp;this.r=r;this.cool=cool;}
     }
     public static final class Shot {
@@ -143,13 +153,13 @@ public final class Game {
         public final Set<Enemy> hit=Collections.newSetFromMap(new IdentityHashMap<>());
         Shot(float x,float y,float vx,float vy,float ttl,float damage,float r,int pierce,boolean hostile,boolean crit,boolean slow){this.x=x;this.y=y;this.vx=vx;this.vy=vy;this.ttl=ttl;this.damage=damage;this.r=r;this.pierce=pierce;this.hostile=hostile;this.crit=crit;this.slow=slow;}
     }
-    public enum HazardType { POISON,BEAM }
+    public enum HazardType { POISON,BEAM,SPIKE }
     public static final class Hazard {
         public final HazardType type;public final float x,y,x2,y2,r;
         public float warning,life;
         Hazard(HazardType type,float x,float y,float x2,float y2,float radius,float warning,float life){this.type=type;this.x=x;this.y=y;this.x2=x2;this.y2=y2;r=radius;this.warning=warning;this.life=life;}
         boolean touches(float px,float py,float radius){
-            if(type==HazardType.POISON)return distance(x,y,px,py)<r+radius;
+            if(type!=HazardType.BEAM)return distance(x,y,px,py)<r+radius;
             float dx=x2-x,dy=y2-y,den=dx*dx+dy*dy;
             float t=den<.0001f?0:clamp(((px-x)*dx+(py-y)*dy)/den,0,1);
             return distance(px,py,x+t*dx,y+t*dy)<r+radius;
@@ -170,7 +180,7 @@ public final class Game {
     public RunMode runMode=RunMode.CLASSIC;public Difficulty difficulty=Difficulty.NORMAL;public Relic pendingRelic;public Mode offerMode;public Weapon weapon=Weapon.EMBER;public int forcedReplaceSlot=-1;public float slashTime,slashX,slashY,blastTime,blastX,blastY,blastRadius=52,eclipseBuff;public int attackCount;
     public int level=1,xp,points;public boolean levelPrompt,autoAttack;
     public Specialization specialization=Specialization.NONE;
-    public float abilityCd,abilityTime,abilityFlash;
+    public float abilityCd,abilityTime,abilityFlash,trapClock;public int trapWave;
     public final EnumMap<Stat,Integer> investments=new EnumMap<>(Stat.class);public final boolean[] skillUnlocked=new boolean[9];
     public Hero hero=Hero.SCOUT;public Mode mode=Mode.MENU;public Mode priorMode=Mode.PLAY;
     public Room current;public int floor=1,coins,kills,hp,maxHp,score,event,roomsCleared;
@@ -203,17 +213,79 @@ public final class Game {
     public void generate(){
         rooms.clear();grid.clear();
         Room start=new Room(0,0,rng.nextInt());start.type=RoomType.START;start.cleared=true;rooms.add(start);grid.put(key(0,0),start);
-        int target=roomCount(floor);
-        while(rooms.size()<target){
-            Room parent=rooms.get(rng.nextInt(rooms.size()));int d=rng.nextInt(4);
-            int nx=parent.x+DX[d],ny=parent.y+DY[d];if(grid.containsKey(key(nx,ny)))continue;
-            Room r=new Room(nx,ny,rng.nextInt());r.distance=parent.distance+1;parent.exits[d]=r;r.exits[(d+2)%4]=parent;rooms.add(r);grid.put(key(nx,ny),r);
+        int target=roomCount(floor),d=rng.nextInt(4),side=(d+(rng.nextBoolean()?1:3))%4;
+        Room a=addRoom(start,d),b=addRoom(start,side),corner=addRoom(a,side);
+        b.exits[d]=corner;corner.exits[(d+2)%4]=b; // guaranteed alternate route, never through an unrevealed secret.
+        while(rooms.size()<target-1){
+            Room parent=rooms.get(rng.nextInt(rooms.size()));int dir=rng.nextInt(4);
+            if(grid.containsKey(key(parent.x+DX[dir],parent.y+DY[dir])))continue;
+            addRoom(parent,dir);
         }
-        Room boss=Collections.max(rooms,Comparator.comparingInt(r->r.distance));boss.type=RoomType.BOSS;
+        // Select the furthest non-square room; extra loops are left to the initial square.
+        Room boss=Collections.max(rooms.subList(4,rooms.size()),Comparator.comparingInt(r->r.distance));boss.type=RoomType.BOSS;
         ArrayList<Room> pool=new ArrayList<>(rooms);pool.remove(start);pool.remove(boss);Collections.shuffle(pool,rng);
         Room treasure=pool.remove(0);treasure.type=RoomType.TREASURE;treasure.cleared=true;treasure.offers=offer();
         Room shop=pool.remove(0);shop.type=RoomType.SHOP;shop.cleared=true;shop.offers=offer();
-        for(Room r:rooms)if(r.type==RoomType.FIGHT||r.type==RoomType.BOSS)generateObstacles(r);
+        Room event=pool.remove(0);event.type=RoomType.EVENT;event.cleared=true;
+        Room elite=pool.remove(0);elite.type=RoomType.ELITE;
+        Room traps=pool.remove(0);traps.type=RoomType.TRAP;
+        ArrayList<Room> parents=new ArrayList<>(rooms);parents.remove(boss);Collections.shuffle(parents,rng);
+        parents.sort(Comparator.comparingInt(r->r.type.combat()?0:r.type==RoomType.START?2:1));
+        outer:for(Room parent:parents){
+            int offset=rng.nextInt(4);
+            for(int i=0;i<4;i++){int dir=(i+offset)%4;if(grid.containsKey(key(parent.x+DX[dir],parent.y+DY[dir])))continue;
+                Room secret=addRoom(parent,dir);secret.type=RoomType.SECRET;secret.cleared=true;secret.offers=offer();break outer;}
+        }
+        // Defensive fallback: finite graph must have an exterior free cell; the boss cannot be the only exterior room.
+        if(rooms.size()!=target)throw new IllegalStateException("No secret entrance available");
+        for(Room r:rooms)if(r.type.combat())generateObstacles(r);
+    }
+    private Room addRoom(Room parent,int dir){
+        int nx=parent.x+DX[dir],ny=parent.y+DY[dir];
+        Room r=new Room(nx,ny,rng.nextInt());r.distance=parent.distance+1;parent.exits[dir]=r;r.exits[(dir+2)%4]=parent;rooms.add(r);grid.put(key(nx,ny),r);return r;
+    }
+    public boolean visibleExit(Room from,int d){Room to=from.exits[d];return to!=null&&(to.type!=RoomType.SECRET||to.secretRevealed);}
+    public int nearbySecret(){
+        if(current==null||!current.cleared)return -1;
+        for(int d=0;d<4;d++)if(current.exits[d]!=null&&current.exits[d].type==RoomType.SECRET&&!current.exits[d].secretRevealed){
+            float dx=d==1?W:d==3?0:W/2,dy=d==0?0:d==2?H:H/2;
+            if(distance(x,y,dx,dy)<86)return d;
+        }
+        return -1;
+    }
+    public boolean revealSecret(int dir){
+        if(mode!=Mode.PLAY||nearbySecret()!=dir||dir<0)return false;Room target=current.exits[dir];target.secretRevealed=true;event=4;return true;
+    }
+    public DungeonEvent dungeonEvent(){return DungeonEvent.values()[Math.floorMod(current.seed,DungeonEvent.values().length)];}
+    public boolean canChooseEvent(){
+        if(mode!=Mode.EVENT||current==null||current.type!=RoomType.EVENT||current.taken)return false;
+        return switch(dungeonEvent()){
+            case ALTAR -> hp>1;
+            case WELL -> coins>=3&&hp<maxHp;
+            case CARTOGRAPHER -> coins>=2&&rooms.stream().anyMatch(r->r.type==RoomType.SECRET&&!r.secretRevealed);
+        };
+    }
+    public boolean chooseEvent(boolean accept){
+        if(mode!=Mode.EVENT||current.type!=RoomType.EVENT||current.taken)return false;
+        if(accept){
+            if(!canChooseEvent())return false;
+            switch(dungeonEvent()){
+                case ALTAR:hp--;coins+=5;break;
+                case WELL:coins-=3;hp=Math.min(maxHp,hp+2);break;
+                case CARTOGRAPHER:coins-=2;for(Room r:rooms)if(r.type==RoomType.SECRET)r.secretRevealed=true;break;
+            }
+        }
+        current.taken=true;mode=Mode.PLAY;event=4;return true;
+    }
+    public boolean canShopHeal(){return mode==Mode.SHOP&&current!=null&&current.type==RoomType.SHOP&&!current.shopHealed&&coins>=3&&hp<maxHp;}
+    public boolean canShopReroll(){return mode==Mode.SHOP&&current!=null&&current.type==RoomType.SHOP&&!current.shopRerolled&&!current.taken&&coins>=4;}
+    public boolean shopHeal(){if(!canShopHeal())return false;coins-=3;hp=Math.min(maxHp,hp+2);current.shopHealed=true;event=4;return true;}
+    public boolean shopReroll(){
+        if(!canShopReroll())return false;Relic[] prior=current.offers;Relic[] next=offer();
+        // Always replace at least one choice, even in the improbable event of identical sets.
+        for(int k=0;k<8&&new HashSet<>(Arrays.asList(prior)).equals(new HashSet<>(Arrays.asList(next)));k++)next=offer();
+        if(new HashSet<>(Arrays.asList(prior)).equals(new HashSet<>(Arrays.asList(next)))){for(Relic r:Relic.values())if(!r.isBossExclusive()&&!Arrays.asList(prior).contains(r)){next[0]=r;break;}}
+        current.offers=next;coins-=4;current.shopRerolled=true;event=4;return true;
     }
     void generateObstacles(Room r){
         Random local=new Random(r.seed^0x51c4a99b);
@@ -249,9 +321,10 @@ public final class Game {
         return new Relic[]{unique,pool.get(0),weapons.isEmpty()?Relic.BLADE:weapons.get(0)};
     }
     public void enter(Room room,int from){
-        current=room;current.seen=true;enemies.clear();shots.clear();sparks.clear();hazards.clear();friendlyRays.clear();roomLock=.4f;fireCd=.18f;dashTime=0;hitFlash=0;slashTime=blastTime=abilityTime=abilityFlash=0;
+        current=room;current.seen=true;enemies.clear();shots.clear();sparks.clear();hazards.clear();friendlyRays.clear();roomLock=.4f;fireCd=.18f;trapClock=1.5f;trapWave=0;dashTime=0;hitFlash=0;slashTime=blastTime=abilityTime=abilityFlash=0;
         x=W/2;y=H/2;
         if(from==0)y=35;else if(from==1)x=W-35;else if(from==2)y=H-35;else if(from==3)x=35;
+        if(room.type==RoomType.SECRET)room.secretRevealed=true;
         if(!room.cleared){
             Random local=new Random(room.seed);
             if(room.type==RoomType.BOSS){enemies.add(new Enemy(FIRST_BOSS+biomeIndex(),W/2,H/2,(380+Math.min(floor,10)*180+(floor>=4?100*(Math.min(floor,10)-3):0))*difficulty.boss*bossScale(),37,1.1f));}
@@ -267,16 +340,18 @@ public final class Game {
                         ex=35+local.nextFloat()*(W-70);ey=35+local.nextFloat()*(H-70);
                     }
                     if(blocked(ex,ey,er+6)||distance(x,y,ex,ey)<105){ex=x<W/2?W-32:32;ey=H/2;}
-                    Enemy enemy=new Enemy(type,ex,ey,mh,er,.7f+local.nextFloat()*1.5f);enemy.turn=local.nextBoolean()?1:-1;enemies.add(enemy);
+                    Enemy enemy=new Enemy(type,ex,ey,mh,er,.7f+local.nextFloat()*1.5f);if(room.type==RoomType.ELITE&&i==0){enemy.elite=true;enemy.hp=enemy.maxHp=mh*1.8f;enemy.eliteCd=1.9f;}enemy.turn=local.nextBoolean()?1:-1;enemies.add(enemy);
                 }
             }
         }
-        if(room.type==RoomType.TREASURE&&!room.taken)mode=Mode.RELIC;
+        if((room.type==RoomType.TREASURE||room.type==RoomType.SECRET)&&!room.taken)mode=Mode.RELIC;
     }
     public void interact(){
         if(mode!=Mode.PLAY||current==null)return;
-        if(current.type==RoomType.SHOP&&!current.taken){mode=Mode.SHOP;return;}
-        if(current.type==RoomType.TREASURE&&!current.taken){mode=Mode.RELIC;return;}
+        int secret=nearbySecret();if(secret>=0){revealSecret(secret);return;}
+        if(current.type==RoomType.SHOP){mode=Mode.SHOP;return;}
+        if((current.type==RoomType.TREASURE||current.type==RoomType.SECRET)&&!current.taken){mode=Mode.RELIC;return;}
+        if(current.type==RoomType.EVENT&&!current.taken){mode=Mode.EVENT;return;}
         if(current.type==RoomType.BOSS&&current.cleared){
             if(!current.taken&&current.offers!=null){mode=Mode.RELIC;return;}
             if(isFinalFloor()){mode=Mode.VICTORY;event=5;return;}
@@ -456,7 +531,7 @@ public final class Game {
             else if(x>W-R&&Math.abs(y-H/2)<45&&mx>.2f)d=1;
             else if(y>H-R&&Math.abs(x-W/2)<45&&my>.2f)d=2;
             else if(x<R&&Math.abs(y-H/2)<45&&mx<-.2f)d=3;
-            if(d>=0&&current.exits[d]!=null){enter(current.exits[d],(d+2)%4);return;}
+            if(d>=0&&visibleExit(current,d)){enter(current.exits[d],(d+2)%4);return;}
         }
         x=clamp(x,R,W-R);y=clamp(y,R,H-R);
         if(al>.2f&&fireCd<=0){
@@ -466,6 +541,7 @@ public final class Game {
             if(hasRelic(Relic.ORACLE_STAR)&&attackCount%5==0)oracleEcho(aimX,aimY);event=1;
         }
         for(int i=0,original=enemies.size();i<original;i++)enemyStep(enemies.get(i),dt);
+        if(current.type==RoomType.TRAP&&!current.cleared)updateTraps(dt);
         updateHazards(dt);
         for(int i=shots.size()-1;i>=0;i--){
             Shot s=shots.get(i);float px=s.x,py=s.y;s.x+=s.vx*dt;s.y+=s.vy*dt;s.ttl-=dt;
@@ -482,7 +558,7 @@ public final class Game {
         }
         for(int i=enemies.size()-1;i>=0;i--){
             Enemy e=enemies.get(i);if(e.hp<=0){
-                enemies.remove(i);kills++;gainXp(xpFor(e.type));score+=isBoss(e.type)?250:25;burst(e.x,e.y,0xffdb5964,isBoss(e.type)?35:13);event=2;
+                enemies.remove(i);kills++;gainXp(e.elite?Math.round(xpFor(e.type)*1.65f):xpFor(e.type));score+=isBoss(e.type)?250:e.elite?80:25;if(e.elite)coins+=2;burst(e.x,e.y,0xffdb5964,isBoss(e.type)?35:13);event=2;
                 if(hero==Hero.BARD){bardTime=skillUnlocked[6]?8:5;if(skillUnlocked[8]&&kills%5==0)hp=Math.min(maxHp,hp+1);}
                 if(rageActive()&&skillUnlocked[8]&&kills%5==0)hp=Math.min(maxHp,hp+1);
                 if(leech>0&&kills%Math.max(3,10-leech)==0)hp=Math.min(maxHp,hp+1);
@@ -555,7 +631,7 @@ public final class Game {
         if(e.poisonTime>0){float t=Math.min(dt,e.poisonTime);e.poisonTime-=t;e.hp-=e.poisonDamage*t;if(e.hp<=0)return;}
         e.flash=Math.max(0,e.flash-dt);e.slow=Math.max(0,e.slow-dt);e.cool-=dt;e.phase+=dt;
         float dx=x-e.x,dy=y-e.y,d=Math.max(.01f,len(dx,dy)),nx=dx/d,ny=dy/d;
-        float scale=(e.slow>0?.60f:1)*difficulty.speed;float v=0;boolean wasCharging=e.chargeTime>0;
+        float scale=(e.slow>0?.60f:1)*difficulty.speed*(e.elite?1.18f:1);float v=0;boolean wasCharging=e.chargeTime>0;
         if(e.type==0)v=94+combatTier()*7;
         if(e.type==1)v=d>180?68:(d<100?-45:0);
         if(e.type==2)v=d>265?36:0;
@@ -589,7 +665,23 @@ public final class Game {
         }else if(isBoss(e.type)){
             bossUpdate(e,nx,ny,dt,wasCharging);
         }
+        if(e.elite){
+            if(e.eliteWarning>0){
+                e.eliteWarning=Math.max(0,e.eliteWarning-dt);
+                if(e.eliteWarning==0){for(int j=0;j<8;j++)enemyShot(e,1,0,165,j*(float)Math.PI/4);e.eliteCd=3.0f*difficulty.period;}
+            }else if((e.eliteCd-=dt)<=0)e.eliteWarning=.65f;
+        }
         if(distance(x,y,e.x,e.y)<R+e.r){hurt();float[] push=move(e.x,e.y,-nx*20,-ny*20,e.r);e.x=clamp(push[0],e.r,W-e.r);e.y=clamp(push[1],e.r,H-e.r);}
+    }
+    void updateTraps(float dt){
+        if((trapClock-=dt)>0)return;trapClock=3.0f*difficulty.period;
+        // Room seed shifts this predictable sequence; warning before any damage.
+        int index=Math.floorMod(current.seed+trapWave++,5);
+        float[] xs={W/2,105,W-105,W/2,W/2},ys={H/2,H/2,H/2,72,H-72};
+        for(int k=0;k<xs.length;k++){
+            int i=(index+k)%xs.length;float xx=xs[i],yy=ys[i];
+            if(!blocked(xx,yy,27)){hazards.add(new Hazard(HazardType.SPIKE,xx,yy,xx,yy,35,.90f,.45f));break;}
+        }
     }
     void updateHazards(float dt){
         for(int i=hazards.size()-1;i>=0;i--){
