@@ -25,10 +25,11 @@ final class GameView extends View {
     private boolean dash,controller,menuAxisLatch,sound=true;
     private ToneGenerator tones;private long soundTime=0;
     private String heroName="";
-    private int best;private Game.Difficulty chosenDifficulty=Game.Difficulty.NORMAL;private int tutorialPage;private boolean tutorialFromStart;
+    private int best;private boolean autoAttack;private Game.Mode settingsReturn=Game.Mode.MENU;private Game.Difficulty chosenDifficulty=Game.Difficulty.NORMAL;private int tutorialPage;private boolean tutorialFromStart;
     GameView(MainActivity host){
         super(host);this.host=host;setFocusable(true);setFocusableInTouchMode(true);requestFocus();
         best=host.getPreferences(Context.MODE_PRIVATE).getInt("best",0);
+        autoAttack=host.getPreferences(Context.MODE_PRIVATE).getBoolean("autoAttack",false);sound=host.getPreferences(Context.MODE_PRIVATE).getBoolean("sound",true);game.autoAttack=autoAttack;
         try{tones=new ToneGenerator(AudioManager.STREAM_MUSIC,35);}catch(RuntimeException ignored){}
         String[] sprites={"hero","scarab","wraith","spore","golem","sentinel","eclipse","chest","ember","frost","seed","coin","scout","warrior","berserker","mage","paladin","bard"};
         for(String s:sprites)try(InputStream in=host.getAssets().open("sprites/"+s+".png")){art.put(s,BitmapFactory.decodeStream(in));}catch(IOException ignored){}
@@ -51,6 +52,7 @@ final class GameView extends View {
         }
         c.drawColor(BG);c.save();c.translate(ox,oy);c.scale(scale,scale);
         if(game.mode==Game.Mode.MENU) menu(c);
+        else if(game.mode==Game.Mode.SETTINGS) settings(c);
         else if(game.mode==Game.Mode.CLASSES) classes(c);
         else if(game.mode==Game.Mode.TUTORIAL) tutorial(c);
         else{
@@ -86,8 +88,8 @@ final class GameView extends View {
         button(c,335,326,330,49,"NOWA WYPRAWA",selection==0);
         button(c,335,383,330,49,"SAMOUCZEK",selection==1);
         button(c,335,440,330,49,"SPRAWDŹ AKTUALIZACJE",selection==2);
-        button(c,335,497,330,49,"DŹWIĘK: "+(sound?"WŁ.":"WYŁ."),selection==3);
-        text(c,"Najlepszy wynik: "+best+"   •   0.3.0 α",500,558,15,MUTED,false,true);
+        button(c,335,497,330,49,"USTAWIENIA",selection==3);
+        text(c,"Najlepszy wynik: "+best+"   •   0.3.1 α",500,558,15,MUTED,false,true);
         text(c,"DOTYK  /  KONTROLER",22,576,13,TEAL,true,false);
     }
     private void classes(Canvas c){
@@ -187,7 +189,7 @@ final class GameView extends View {
         button(c,16,253,128,56,game.dashCd>0?"UNIK "+fmt(game.dashCd):"UNIK  [A]",game.dashCd<=0);
         boolean interact=game.current.cleared&&(game.current.type==Game.RoomType.BOSS||((game.current.type==Game.RoomType.SHOP||game.current.type==Game.RoomType.TREASURE)&&!game.current.taken));
         if(interact)button(c,853,253,132,56,game.current.type==Game.RoomType.BOSS?(game.floor==Game.FLOORS?"FINAŁ [B]":"ZEJDŹ [B]"):"OTWÓRZ [B]",true);
-        text(c,controller?"KONTROLER":"DWA ANALOGI",500,589,12,MUTED,false,true);
+        text(c,(controller?"KONTROLER":"DWA ANALOGI")+(game.autoAttackAvailable()?"  •  AUTO ATAK":autoAttack&&game.difficulty==Game.Difficulty.NIGHTMARE?"  •  AUTO WYŁĄCZONY (KOSZMAR)":""),500,589,12,game.autoAttackAvailable()?TEAL:MUTED,false,true);
     }
     private void joystick(Canvas c,float x,float y,float dx,float dy,String title){
         circle(c,x,y,64,0xff211d2b);ring(c,x,y,64,EDGE,2);ring(c,x,y,39,0xff3a3243,1);circle(c,x+dx*41,y+dy*41,23,0xff544459);ring(c,x+dx*41,y+dy*41,23,0xff9a798e,2);text(c,title,x,y+92,17,MUTED,true,true);
@@ -237,7 +239,23 @@ final class GameView extends View {
     }
     private void openDevelopment(){clearInput();game.mode=Game.Mode.DEVELOP;selection=0;}
     private void closeDevelopment(){game.mode=Game.Mode.PLAY;clearInput();selection=0;}
-    private void pauseScreen(Canvas c){dim(c);text(c,"PAUZA",500,180,44,GOLD,true,true);button(c,325,235,350,55,"WZNÓW",selection==0);button(c,325,301,350,55,"STATYSTYKI",selection==1);button(c,325,367,350,55,"ZAKOŃCZ WYPRAWĘ",selection==2);text(c,"Start / B — powrót",500,476,16,MUTED,false,true);}
+    private void settings(Canvas c){
+        text(c,"USTAWIENIA",500,78,40,GOLD,true,true);
+        box(c,135,125,730,128,PANEL,selection==0?GOLD:EDGE);
+        text(c,"Automatyczny atak",160,165,27,GOLD,true,false);
+        text(c,"Najbliższy widoczny przeciwnik, bez strzelania przez mury.",160,197,17,INK,false,false);
+        text(c,"Tylko Normalny i Trudny. Koszmar zawsze ręczny.",160,225,17,TEAL,false,false);
+        button(c,710,152,125,50,autoAttack?"WŁ.":"WYŁ.",selection==0);
+        box(c,135,270,730,104,PANEL,selection==1?GOLD:EDGE);
+        text(c,"Dźwięk",160,308,27,GOLD,true,false);text(c,"Efekty walki, uniku i nagród.",160,340,17,INK,false,false);
+        button(c,710,294,125,50,sound?"WŁ.":"WYŁ.",selection==1);
+        text(c,"Ręczny prawy analog zawsze ma pierwszeństwo.",500,421,17,MUTED,false,true);
+        button(c,330,477,340,55,"WRÓĆ  /  B",selection==2);
+    }
+    private void toggleAuto(){autoAttack=!autoAttack;game.autoAttack=autoAttack;host.getPreferences(Context.MODE_PRIVATE).edit().putBoolean("autoAttack",autoAttack).apply();}
+    private void toggleSound(){sound=!sound;host.getPreferences(Context.MODE_PRIVATE).edit().putBoolean("sound",sound).apply();}
+    private void openSettings(Game.Mode from){settingsReturn=from;game.mode=Game.Mode.SETTINGS;selection=0;clearInput();}
+    private void pauseScreen(Canvas c){dim(c);text(c,"PAUZA",500,145,44,GOLD,true,true);button(c,325,192,350,52,"WZNÓW",selection==0);button(c,325,254,350,52,"STATYSTYKI",selection==1);button(c,325,316,350,52,"USTAWIENIA",selection==2);button(c,325,378,350,52,"ZAKOŃCZ WYPRAWĘ",selection==3);text(c,"Start / B — powrót",500,476,16,MUTED,false,true);}
     private void statsScreen(Canvas c){dim(c);text(c,"STATYSTYKI POSTACI",500,75,35,GOLD,true,true);image(c,portraits[game.hero.ordinal()],75,104,235,235);
         text(c,game.name+" • "+game.hero.name+" • LVL "+game.level,340,131,28,INK,true,false);text(c,game.hero.passive,340,159,20,GOLD,true,false);wrap(c,game.hero.description,340,187,620,16,MUTED,22);
         String[] stats={"HP: "+game.hp+"/"+game.maxHp,"Obrażenia: "+fmt(game.attackDamage()),"Ruch: "+(int)game.speed,"Tempo: "+fmt(game.attackRate())+"/s","Blok: "+Math.round(game.guard*100)+"%","Krytyk: "+Math.round(game.crit*100)+"%","Przebicie: "+game.pierce,"Unik: "+fmt(game.dashCooldown)+" s"};
@@ -251,7 +269,7 @@ final class GameView extends View {
     private void playStart(){
         if(!host.getPreferences(Context.MODE_PRIVATE).getBoolean("tutorialSeen",false)){tutorialFromStart=true;tutorialPage=0;game.mode=Game.Mode.TUTORIAL;clearInput();return;}startRun();
     }
-    private void startRun(){Game.Hero h=Game.Hero.values()[Math.max(0,Math.min(selection,5))];game.start(h,heroName,System.nanoTime(),chosenDifficulty);selection=0;clearInput();}
+    private void startRun(){Game.Hero h=Game.Hero.values()[Math.max(0,Math.min(selection,5))];game.start(h,heroName,System.nanoTime(),chosenDifficulty);game.autoAttack=autoAttack;selection=0;clearInput();}
     private void nextDifficulty(){chosenDifficulty=Game.Difficulty.values()[(chosenDifficulty.ordinal()+1)%Game.Difficulty.values().length];}
     private void finishTutorial(){host.getPreferences(Context.MODE_PRIVATE).edit().putBoolean("tutorialSeen",true).apply();if(tutorialFromStart)startRun();else{game.mode=Game.Mode.MENU;selection=0;}}
     private void nextTutorial(){if(tutorialPage>=5)finishTutorial();else tutorialPage++;}
@@ -300,7 +318,8 @@ final class GameView extends View {
     private void pause(){if(game.mode==Game.Mode.PLAY){clearInput();game.mode=Game.Mode.PAUSE;selection=0;}else if(game.mode==Game.Mode.PAUSE){game.mode=Game.Mode.PLAY;clearInput();}}
     private void stats(){game.priorMode=game.mode;game.mode=Game.Mode.STATS;clearInput();}
     void back(){
-        if(game.mode==Game.Mode.CLASSES){game.mode=Game.Mode.MENU;selection=0;}
+        if(game.mode==Game.Mode.SETTINGS){game.mode=settingsReturn;selection=0;}
+        else if(game.mode==Game.Mode.CLASSES){game.mode=Game.Mode.MENU;selection=0;}
         else if(game.mode==Game.Mode.PLAY||game.mode==Game.Mode.PAUSE)pause();
         else if(game.mode==Game.Mode.STATS){game.mode=game.priorMode;selection=0;}
         else if(game.mode==Game.Mode.RELIC||game.mode==Game.Mode.SHOP||game.mode==Game.Mode.REPLACE){game.cancelOffer();selection=0;}
@@ -316,8 +335,10 @@ final class GameView extends View {
                 if(in(x,y,335,326,330,49)){game.mode=Game.Mode.CLASSES;selection=0;}
                 else if(in(x,y,335,383,330,49)){tutorialFromStart=false;tutorialPage=0;game.mode=Game.Mode.TUTORIAL;}
                 else if(in(x,y,335,440,330,49))host.checkUpdates(true);
-                else if(in(x,y,335,497,330,49))sound=!sound;
+                else if(in(x,y,335,497,330,49))openSettings(Game.Mode.MENU);
                 break;
+            case SETTINGS:
+                if(in(x,y,135,125,730,128))toggleAuto();else if(in(x,y,135,270,730,104))toggleSound();else if(in(x,y,330,477,340,55))back();break;
             case CLASSES:
                 if(in(x,y,786,15,186,44)){host.editName(heroName);break;}
                 if(in(x,y,24,526,155,51)){back();break;}
@@ -348,7 +369,7 @@ final class GameView extends View {
                 for(int col=0;col<3;col++)for(int tier=0;tier<3;tier++)if(in(x,y,47+col*309,198+tier*103,291,90)){int i=col*3+tier;game.learn(i);selection=i;return;}
                 if(in(x,y,330,525,340,52))closeDevelopment();break;
             case PAUSE:
-                if(in(x,y,325,235,350,55))pause();else if(in(x,y,325,301,350,55))stats();else if(in(x,y,325,367,350,55)){game.mode=Game.Mode.MENU;saveBest();selection=0;}
+                if(in(x,y,325,192,350,52))pause();else if(in(x,y,325,254,350,52))stats();else if(in(x,y,325,316,350,52))openSettings(Game.Mode.PAUSE);else if(in(x,y,325,378,350,52)){game.mode=Game.Mode.MENU;saveBest();selection=0;}
                 break;
             case STATS:if(in(x,y,365,536,270,48))back();break;
             case DEAD:case VICTORY:
@@ -381,10 +402,11 @@ final class GameView extends View {
             return true;
         }return super.onGenericMotionEvent(e);
     }
-    private void nav(int x,int y){if(game.mode==Game.Mode.TUTORIAL||game.mode==Game.Mode.STATS)return;int n=game.mode==Game.Mode.SKILLS?9:game.mode==Game.Mode.CLASSES||game.mode==Game.Mode.REPLACE||game.mode==Game.Mode.DEVELOP?6:game.mode==Game.Mode.MENU?4:game.mode==Game.Mode.RELIC||game.mode==Game.Mode.SHOP?4:game.mode==Game.Mode.DEAD||game.mode==Game.Mode.VICTORY?2:3;int delta=game.mode==Game.Mode.SKILLS?3*x+y:game.mode==Game.Mode.CLASSES||game.mode==Game.Mode.REPLACE||game.mode==Game.Mode.DEVELOP?x+3*y:game.mode==Game.Mode.RELIC||game.mode==Game.Mode.SHOP?x+y:y+x;selection=(selection+delta+n)%n;}
+    private void nav(int x,int y){if(game.mode==Game.Mode.TUTORIAL||game.mode==Game.Mode.STATS)return;int n=game.mode==Game.Mode.SKILLS?9:game.mode==Game.Mode.CLASSES||game.mode==Game.Mode.REPLACE||game.mode==Game.Mode.DEVELOP?6:game.mode==Game.Mode.MENU||game.mode==Game.Mode.PAUSE?4:game.mode==Game.Mode.RELIC||game.mode==Game.Mode.SHOP?4:game.mode==Game.Mode.DEAD||game.mode==Game.Mode.VICTORY?2:3;int delta=game.mode==Game.Mode.SKILLS?3*x+y:game.mode==Game.Mode.CLASSES||game.mode==Game.Mode.REPLACE||game.mode==Game.Mode.DEVELOP?x+3*y:game.mode==Game.Mode.RELIC||game.mode==Game.Mode.SHOP?x+y:y+x;selection=(selection+delta+n)%n;}
     private void confirm(){
         switch(game.mode){
-            case MENU:if(selection==0){game.mode=Game.Mode.CLASSES;selection=0;}else if(selection==1){tutorialFromStart=false;tutorialPage=0;game.mode=Game.Mode.TUTORIAL;}else if(selection==2)host.checkUpdates(true);else sound=!sound;break;
+            case MENU:if(selection==0){game.mode=Game.Mode.CLASSES;selection=0;}else if(selection==1){tutorialFromStart=false;tutorialPage=0;game.mode=Game.Mode.TUTORIAL;}else if(selection==2)host.checkUpdates(true);else openSettings(Game.Mode.MENU);break;
+            case SETTINGS:if(selection==0)toggleAuto();else if(selection==1)toggleSound();else back();break;
             case CLASSES:playStart();break;
             case TUTORIAL:nextTutorial();break;
             case PLAY:dash=true;break;
@@ -392,7 +414,7 @@ final class GameView extends View {
             case REPLACE:game.replaceRelic(selection);selection=0;break;
             case DEVELOP:game.spendStat(Game.Stat.values()[Math.max(0,Math.min(selection,5))]);break;
             case SKILLS:game.learn(selection);break;
-            case PAUSE:if(selection==0)pause();else if(selection==1)stats();else{game.mode=Game.Mode.MENU;saveBest();selection=0;}break;
+            case PAUSE:if(selection==0)pause();else if(selection==1)stats();else if(selection==2)openSettings(Game.Mode.PAUSE);else{game.mode=Game.Mode.MENU;saveBest();selection=0;}break;
             case STATS:back();break;
             case DEAD:case VICTORY:game.mode=selection==0?Game.Mode.CLASSES:Game.Mode.MENU;selection=0;break;
         }

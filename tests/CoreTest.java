@@ -71,6 +71,21 @@ public final class CoreTest{
         g.apply(Game.Relic.EMBER);ok(g.damage==old+16&&g.pierce==3&&g.slow,"artifact recompute keeps level upgrades");
         int norm=g.xpFor(0);int high=0;for(Game.Difficulty diff:Game.Difficulty.values()){g.start(Game.Hero.SCOUT,"S",12,diff);ok(g.xpFor(0)>high,"XP difficulty scales");high=g.xpFor(0);}ok(norm<high,"nightmare XP bonus");ok(g.level==1&&g.points==0&&!g.skillUnlocked[6]&&g.investments.isEmpty(),"new run resets progression");
         for(Game.Hero h:Game.Hero.values()){g.start(h,"H",47);g.gainXp(1500);ok(g.learn(6)&&g.learn(7)&&g.learn(8),"unique branch "+h);ok(g.skillUnlocked[8],"tier 3 "+h);}
+        // Assisted fire targets a visible opponent only on Normal and Hard.
+        for(Game.Difficulty diff:Game.Difficulty.values()){
+            g.start(Game.Hero.WARRIOR,"Auto",81,diff);g.autoAttack=true;g.x=100;g.y=200;g.fireCd=0;
+            g.enemies.add(new Game.Enemy(0,200,200,200,16,99));
+            g.step(.016f,0,0,0,0,false);
+            ok((g.shots.size()>0)==(diff!=Game.Difficulty.NIGHTMARE),"difficulty auto attack restriction");
+            g.shots.clear();g.fireCd=0;g.step(.016f,0,0,0,-1,false);
+            ok(!g.shots.isEmpty()&&g.shots.get(0).vy<0,"manual aim takes precedence");
+        }
+        g.start(Game.Hero.WARRIOR,"Auto",82,Game.Difficulty.NORMAL);g.autoAttack=true;g.x=100;g.y=200;g.fireCd=0;
+        Game.Enemy hidden=new Game.Enemy(0,260,200,500,16,99),visible=new Game.Enemy(0,100,30,500,16,99);
+        g.current.obstacles.add(new Game.Obstacle(155,160,50,90,Game.ObstacleType.WALL));g.enemies.add(hidden);
+        ok(g.autoTarget()==null,"wall blocks auto target");g.enemies.add(visible);ok(g.autoTarget()==visible,"visible enemy prioritized");
+        g.current.obstacles.clear();g.current.obstacles.add(new Game.Obstacle(155,160,50,90,Game.ObstacleType.PIT));ok(g.autoTarget()==hidden,"pit permits target");
+        g.autoAttack=false;ok(g.autoTarget()==null,"disabled preference");
         System.out.println("PASS: "+checks+" assertions in 500 generated 3-floor runs, obstacles, difficulty, class, artifact capacity and combat checks");
     }
 }

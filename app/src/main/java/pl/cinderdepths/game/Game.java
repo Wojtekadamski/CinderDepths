@@ -90,7 +90,7 @@ public final class Game {
             return lo<=hi;
         }
     }
-    public enum Mode { MENU,CLASSES,TUTORIAL,PLAY,RELIC,SHOP,REPLACE,DEVELOP,SKILLS,PAUSE,DEAD,VICTORY,STATS }
+    public enum Mode { MENU,SETTINGS,CLASSES,TUTORIAL,PLAY,RELIC,SHOP,REPLACE,DEVELOP,SKILLS,PAUSE,DEAD,VICTORY,STATS }
     public static final class Room {
         public final int x,y,seed; public RoomType type=RoomType.FIGHT;
         public boolean seen,cleared,taken; public int distance;
@@ -117,7 +117,7 @@ public final class Game {
     public final EnumMap<Relic,Integer> relics=new EnumMap<>(Relic.class);
     public final ArrayList<Relic> inventory=new ArrayList<>();public static final int CAPACITY=6;
     public Difficulty difficulty=Difficulty.NORMAL;public Relic pendingRelic;public Mode offerMode;
-    public int level=1,xp,points;public boolean levelPrompt;
+    public int level=1,xp,points;public boolean levelPrompt,autoAttack;
     public final EnumMap<Stat,Integer> investments=new EnumMap<>(Stat.class);public final boolean[] skillUnlocked=new boolean[9];
     public Hero hero=Hero.SCOUT;public Mode mode=Mode.MENU;public Mode priorMode=Mode.PLAY;
     public Room current;public int floor=1,coins,kills,hp,maxHp,score,event,roomsCleared;
@@ -300,11 +300,22 @@ public final class Game {
     public boolean rageActive(){return hero==Hero.BERSERKER&&hp<=(skillUnlocked[6]?.65f:.50f)*maxHp;}
     public float attackDamage(){return damage*(rageActive()?(skillUnlocked[7]?1.85f:1.5f):1);}
     public float attackRate(){return Math.min(12f,rate*(rageActive()?(skillUnlocked[7]?1.45f:1.3f):1)*(hero==Hero.BARD&&bardTime>0?(skillUnlocked[7]?1.45f:1.25f):1));}
+    /** Optional assistance is deliberately disabled in Nightmare, regardless of preference. */
+    public boolean autoAttackAvailable(){return autoAttack&&difficulty!=Difficulty.NIGHTMARE;}
+    public Enemy autoTarget(){
+        if(!autoAttackAvailable()||current==null)return null;
+        Enemy best=null;float nearest=Float.POSITIVE_INFINITY;
+        for(Enemy e:enemies)if(e.hp>0){
+            float d=distance(x,y,e.x,e.y);
+            if(d<nearest&&!wallHit(x,y,e.x,e.y,5)){nearest=d;best=e;}
+        }return best;
+    }
     public void step(float dt,float mx,float my,float ax,float ay,boolean dash){
         if(mode!=Mode.PLAY)return;
         dt=clamp(dt,0,.05f);elapsed+=dt;roomLock=Math.max(0,roomLock-dt);fireCd-=dt;dashCd=Math.max(0,dashCd-dt);dashTime=Math.max(0,dashTime-dt);invuln=Math.max(0,invuln-dt);hitFlash=Math.max(0,hitFlash-dt);bardTime=Math.max(0,bardTime-dt);
         if(hero==Hero.PALADIN&&!shield){shieldCd-=dt;if(shieldCd<=0)shield=true;}
         float ml=len(mx,my),al=len(ax,ay);
+        if(al<=.2f){Enemy target=autoTarget();if(target!=null){ax=target.x-x;ay=target.y-y;al=len(ax,ay);}}
         if(ml>1){mx/=ml;my/=ml;} if(al>.2f){aimX=ax/al;aimY=ay/al;}
         if(dash&&dashCd<=0){dashCd=dashCooldown;dashTime=.19f;invuln=Math.max(invuln,.23f);event=3;}
         if(dashTime>0&&ml<.15f){mx=aimX;my=aimY;}
