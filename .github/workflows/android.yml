@@ -22,6 +22,11 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       - run: scripts/test-core.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
+      - run: npm test --prefix backend
       - run: ./gradlew :app:assembleDebug :app:lintDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:

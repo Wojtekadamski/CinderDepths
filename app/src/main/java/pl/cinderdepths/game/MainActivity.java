@@ -39,6 +39,26 @@ public final class MainActivity extends Activity {
         EditText name=new EditText(this);name.setSingleLine(true);name.setText(old);name.setHint("np. Ash");name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(18)});
         new AlertDialog.Builder(this).setTitle("Imię postaci").setView(name).setPositiveButton("Zapisz",(d,w)->view.nameChanged(name.getText().toString())).setNegativeButton("Anuluj",null).setOnDismissListener(d->view.returnedFromDialog()).show();
     }
+    private File checkpointFile(){return new File(getFilesDir(),"checkpoint.cdr");}
+    boolean hasCheckpoint(){return checkpointFile().isFile();}
+    byte[] readCheckpoint() throws IOException{
+        File file=checkpointFile();if(!file.isFile()||file.length()>RunSave.MAX_BYTES)throw new IOException("Invalid checkpoint");
+        return java.nio.file.Files.readAllBytes(file.toPath());
+    }
+    boolean storeCheckpoint(byte[] bytes){
+        File file=checkpointFile(),tmp=new File(getFilesDir(),"checkpoint.tmp");
+        try{
+            if(bytes.length>RunSave.MAX_BYTES)return false;
+            try(FileOutputStream out=new FileOutputStream(tmp)){out.write(bytes);out.getFD().sync();}
+            try{java.nio.file.Files.move(tmp.toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING,java.nio.file.StandardCopyOption.ATOMIC_MOVE);}
+            catch(java.nio.file.AtomicMoveNotSupportedException e){java.nio.file.Files.move(tmp.toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);}
+            return true;
+        }catch(IOException e){tmp.delete();return false;}
+    }
+    void deleteCheckpoint(){checkpointFile().delete();}
+    void notice(String message){Toast.makeText(this,message,Toast.LENGTH_SHORT).show();}
+    void confirmNewRun(Runnable start){new AlertDialog.Builder(this).setTitle("Rozpocząć nową wyprawę?").setMessage("Obecny zapis zostanie zastąpiony.").setPositiveButton("Rozpocznij",(d,w)->start.run()).setNegativeButton("Anuluj",null).show();}
+    void confirmAbandon(Runnable exit){new AlertDialog.Builder(this).setTitle("Porzucić wyprawę?").setMessage("Utracisz bieżący zapis. Rekord zostanie zachowany.").setPositiveButton("Porzuć",(d,w)->exit.run()).setNegativeButton("Anuluj",null).show();}
     private long buildCode(){try{PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);return android.os.Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;}catch(Exception e){return 1;}}
     void checkUpdates(boolean manual){
         if(checking)return;checking=true;getPreferences(MODE_PRIVATE).edit().putLong("lastUpdate",System.currentTimeMillis()).apply();

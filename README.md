@@ -1,6 +1,6 @@
 # Cinder Depths
 
-Oryginalny, natywny dungeon crawler roguelike na Androida. Wersja **0.5.0-alpha**.
+Oryginalny, natywny dungeon crawler roguelike na Androida. Wersja **0.6.0-alpha**.
 
 ## Uruchomienie
 1. Otwórz Android Studio → **Get from VCS** → `https://github.com/Wojtekadamski/CinderDepths.git`.
@@ -26,6 +26,11 @@ Na ekranie tworzenia postaci wybierz Klasyk (5 pięter i finał) lub Bez końca 
 
 ## Rozwój postaci
 EXP za zabicia: zależy od typu wroga, piętra i trudności (Normalny ×1, Trudny ×1,18, Koszmar ×1,38). Rosnące progi poziomów. Każdy awans przyznaje jeden wspólny punkt rozwoju do wydania na HP, obrażenia, ruch, tempo, blok albo krytyk, lub w drzewku trzech gałęzi (przetrwanie, siła ognia oraz unikalna gałąź klasy). Dziewięć węzłów na klasę; kolejne poziomy gałęzi wymagają poprzedniego węzła. Niewydane punkty można wykorzystać później. Statystyki i umiejętności trwają tylko w aktualnej wyprawie. Oprawa: własne oryginalne grafiki pixel art, krótkie efekty dźwiękowe; bez muzyki i bez obcych zasobów. Gra nie wymaga internetu poza okresowym sprawdzaniem nowych publicznych wydań GitHuba. Kliknij Sprawdź aktualizacje w menu, aby przejść do nowszego podpisanego APK; Android sam potwierdza instalację.
+
+## Zapis lokalny i przygotowanie chmury
+Od 0.6.0 stan wyprawy jest zapisywany po osiągnięciu bezpiecznego pokoju (w pamięci prywatnej aplikacji). Z pauzy można wybrać Zapisz i wyjdź po oczyszczeniu pokoju; Kontynuuj w menu odtwarza wszystkie artefakty, statystyki, poziom, deterministyczny układ lochu i stan generatora. Zamknięcie w trakcie walki wraca do ostatniego bezpiecznego punktu; śmierć lub porzucenie usuwa zapis. Format wersjonowany z CRC32 i walidacją, przenośny między JVM/Android. Wspólny silnik przeniesiony do modułu :core.
+
+Logowanie Google i synchronizacja: konfiguracja i schemat w katalogu backend; bez skonfigurowanej usługi gra działa offline. Logowanie nie jest jeszcze aktywne w tym wydaniu.
 
 ## Budowanie i testy
 ```bash

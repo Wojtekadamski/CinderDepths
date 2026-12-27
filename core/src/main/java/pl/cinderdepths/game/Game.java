@@ -153,7 +153,7 @@ public final class Game {
     public float x,y,damage,speed,rate,guard,crit,fireCd,dashCd,dashTime,invuln,shieldCd,bardTime,roomLock,elapsed,aimX=1,aimY=0,hitFlash;
     public boolean shield,slow;public int pierce,split,leech;
     public float dashCooldown=3.0f; public String name="Wędrowiec"; public long runSeed;
-    Random rng=new Random();
+    ReplayRandom rng=new ReplayRandom(0);
     final HashMap<Long,Room> grid=new HashMap<>();
     static long key(int x,int y){return ((long)x<<32)^(y&0xffffffffL);}
     static float clamp(float x,float lo,float hi){return Math.max(lo,Math.min(hi,x));}
@@ -164,7 +164,7 @@ public final class Game {
     public void start(Hero h,String name,long seed,Difficulty difficulty,RunMode runStyle){
         this.runMode=runStyle;
         this.difficulty=difficulty;inventory.clear();pendingRelic=null;offerMode=null;weapon=Weapon.EMBER;forcedReplaceSlot=-1;slashTime=blastTime=eclipseBuff=0;attackCount=0;level=1;xp=points=0;levelPrompt=false;investments.clear();Arrays.fill(skillUnlocked,false);
-        this.hero=h;this.name=name==null||name.trim().isEmpty()?"Wędrowiec":name.trim().substring(0,Math.min(18,name.trim().length()));runSeed=seed;rng=new Random(seed);
+        this.hero=h;this.name=name==null||name.trim().isEmpty()?"Wędrowiec":name.trim().substring(0,Math.min(18,name.trim().length()));runSeed=seed;rng=new ReplayRandom(seed);
         floor=1;coins=kills=score=roomsCleared=0;elapsed=0;relics.clear();hp=maxHp=h.hp;damage=h.damage;speed=h.speed;rate=h.rate;guard=h.guard;crit=h.crit;
         pierce=h==Hero.MAGE?2:0;split=leech=0;slow=false;dashCooldown=h==Hero.SCOUT?1.8f:3;dashCd=0;shield=h==Hero.PALADIN;shieldCd=0;bardTime=0;invuln=0;event=0;
         generate();enter(rooms.get(0),-1);mode=Mode.PLAY;
@@ -282,7 +282,7 @@ public final class Game {
     }
     private void resumeAfterReward(){mode=levelPrompt?Mode.DEVELOP:Mode.PLAY;levelPrompt=false;}
     public void apply(Relic r){if(inventory.size()>=CAPACITY||r.isWeapon()&&inventory.stream().anyMatch(Relic::isWeapon)||r.isBossExclusive()&&inventory.contains(r))return;inventory.add(r);rebuildStats(r);}
-    private void rebuildStats(Relic newItem){
+    void rebuildStats(Relic newItem){
         int oldHp=hp;
         relics.clear();maxHp=hero.hp;damage=hero.damage;speed=hero.speed;rate=hero.rate;guard=hero.guard;crit=hero.crit;
         pierce=hero==Hero.MAGE?2:0;split=leech=0;slow=false;weapon=Weapon.EMBER;dashCooldown=hero==Hero.SCOUT?1.8f:3f;

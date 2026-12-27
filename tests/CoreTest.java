@@ -139,6 +139,32 @@ public final class CoreTest{
         g.start(Game.Hero.WARRIOR,"Endless",543,Game.Difficulty.HARD,Game.RunMode.ENDLESS);g.level=100;g.xp=0;g.gainXp(g.xpNeeded());ok(g.level==101&&g.points==1,"progression beyond level 100");
         g.apply(Game.Relic.GOLEM_CORE);g.apply(Game.Relic.GOLEM_CORE);ok(g.inventory.size()==1,"unique bosses cannot duplicate in endless");
         g.start(Game.Hero.WARRIOR,"Classic",543,Game.Difficulty.NORMAL);g.floor=Game.FLOORS;ok(g.isFinalFloor()&&g.runMode==Game.RunMode.CLASSIC,"classic still ends");
+        try{
+            g.start(Game.Hero.MAGE,"Save",12345,Game.Difficulty.HARD,Game.RunMode.ENDLESS);g.floor=12;g.generate();g.enter(g.rooms.get(0),-1);
+            g.gainXp(600);g.spendStat(Game.Stat.DAMAGE);g.learn(6);g.apply(Game.Relic.SPEAR);g.apply(Game.Relic.GOLEM_CORE);g.x=150;g.y=200;g.coins=18;g.score=1515;g.kills=24;g.hp=3;g.attackCount=13;g.mode=Game.Mode.PLAY;
+            byte[] save=RunSave.encode(g);Game restored=RunSave.decode(save);ok(restored.floor==12&&restored.runMode==Game.RunMode.ENDLESS&&restored.difficulty==Game.Difficulty.HARD,"portable save mode/floor");
+            ok(restored.inventory.equals(g.inventory)&&restored.weapon==g.weapon&&restored.pierce==g.pierce&&restored.damage==g.damage&&restored.hp==3,"portable inventory and stats");
+            ok(restored.level==g.level&&restored.xp==g.xp&&restored.points==g.points&&restored.skillUnlocked[6]&&restored.score==1515&&restored.kills==24,"portable progression");
+            ok(restored.x==150&&restored.y==200&&restored.rooms.size()==g.rooms.size()&&restored.current.seed==g.current.seed,"portable room position and graph");
+            ok(restored.rng.nextInt()==g.rng.nextInt(),"future loot RNG preserved");
+            CloudMerge.Snapshot local=new CloudMerge.Snapshot(0,2000,100,save),emptyRemote=new CloudMerge.Snapshot(0,0,0,null);
+            ok(CloudMerge.plan(local,emptyRemote,null).choice==CloudMerge.Choice.UPLOAD_LOCAL,"first sync empty remote");
+            CloudMerge.Snapshot remote=new CloudMerge.Snapshot(1,100,300,save);
+            ok(CloudMerge.plan(local,remote,null).choice==CloudMerge.Choice.SAME&&CloudMerge.plan(local,remote,null).bestEndless==300,"merge best scores");
+            g.x=160;byte[] different=RunSave.encode(g);
+            CloudMerge.Snapshot other=new CloudMerge.Snapshot(2,250,450,different);
+            ok(CloudMerge.plan(local,other,null).choice==CloudMerge.Choice.CHOOSE_RUN,"first sync different runs requires choice");
+            ok(CloudMerge.plan(local,other,remote).choice==CloudMerge.Choice.DOWNLOAD_CLOUD,"remote-only edit");
+            CloudMerge.Snapshot removed=new CloudMerge.Snapshot(0,100,100,null);
+            ok(CloudMerge.plan(removed,other,remote).choice==CloudMerge.Choice.CHOOSE_RUN,"different delete/update conflict");
+            ok(java.util.Arrays.equals(CloudMerge.Snapshot.decodeRun(local.encodedRun()),save),"cloud opaque base64 roundtrip");
+            ok(CloudMerge.plan(local,new CloudMerge.Snapshot(4,2000,500,null),null).choice==CloudMerge.Choice.CHOOSE_RUN,"remote tombstone not resurrected");
+
+            byte[] corrupt=save.clone();corrupt[17]^=1;boolean rejected=false;try{RunSave.decode(corrupt);}catch(java.io.IOException ex){rejected=true;}ok(rejected,"corrupted save rejected");
+            rejected=false;try{RunSave.decode(java.util.Arrays.copyOf(save,save.length/2));}catch(java.io.IOException ex){rejected=true;}ok(rejected,"truncated save rejected");
+            Game.Room fightSave=g.rooms.stream().filter(r->r.type==Game.RoomType.FIGHT).findFirst().orElseThrow();g.enter(fightSave,1);rejected=false;try{RunSave.encode(g);}catch(java.io.IOException ex){rejected=true;}ok(rejected,"no checkpoint during fight");
+            g.mode=Game.Mode.DEAD;ok(!RunSave.canSave(g),"death cannot save");
+        }catch(java.io.IOException ex){throw new AssertionError(ex);}
         System.out.println("PASS: "+checks+" assertions in 500 generated 5-floor runs, obstacles, difficulty, class, artifact capacity and combat checks");
     }
 }
