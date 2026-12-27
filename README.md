@@ -1,6 +1,6 @@
 # Cinder Depths
 
-Oryginalny, natywny dungeon crawler roguelike na Androida. Wersja **0.6.0-alpha**.
+Oryginalny, natywny dungeon crawler roguelike na Androida. Wersja **0.7.0-alpha**.
 
 ## Uruchomienie
 1. Otwórz Android Studio → **Get from VCS** → `https://github.com/Wojtekadamski/CinderDepths.git`.
@@ -12,7 +12,7 @@ APK dostępne w [Releases](https://github.com/Wojtekadamski/CinderDepths/release
 
 ## Sterowanie
 - Poziomo, dwa wirtualne analogi: lewy ruch, prawy kierunek ataku. Unik osobno. W ustawieniach można włączyć automatyczny ostrzał najbliższego widocznego przeciwnika (Normalny i Trudny; nigdy Koszmar). Analog ma pierwszeństwo, ściany blokują automatyczny cel. Ustawienie zapamiętywane lokalnie; dostępne także z pauzy.
-- Kontroler Android: lewy analog ruch, prawy atak, A unik/wybór, B interakcja/powrót, X statystyki, Start pauza. D-pad i analog w menu; LB zmienia tryb Klasyk/Bez końca; Y zmienia trudność podczas tworzenia postaci, otwiera rozwój podczas rozgrywki i przełącza między statystykami i drzewkiem.
+- Kontroler Android: lewy analog ruch, prawy atak, A unik/wybór, B interakcja/powrót, X statystyki, RB aktywna moc, Start pauza. D-pad i analog w menu; LB zmienia tryb Klasyk/Bez końca; Y zmienia trudność podczas tworzenia postaci, otwiera rozwój podczas rozgrywki i przełącza między statystykami i drzewkiem.
 - W pokoju z odblokowanymi drzwiami przejdź przez kolorowe wyjście; po pokonaniu bossa dotknij portalu na środku pokoju albo wybierz Zejdź (B na kontrolerze). Sklep kosztuje 6 monet.
 - GameSir Cyclone 2 i Xiaomi Pad 8 Pro wymagają praktycznej próby fizycznego sterowania.
 
@@ -26,6 +26,23 @@ Na ekranie tworzenia postaci wybierz Klasyk (5 pięter i finał) lub Bez końca 
 
 ## Rozwój postaci
 EXP za zabicia: zależy od typu wroga, piętra i trudności (Normalny ×1, Trudny ×1,18, Koszmar ×1,38). Rosnące progi poziomów. Każdy awans przyznaje jeden wspólny punkt rozwoju do wydania na HP, obrażenia, ruch, tempo, blok albo krytyk, lub w drzewku trzech gałęzi (przetrwanie, siła ognia oraz unikalna gałąź klasy). Dziewięć węzłów na klasę; kolejne poziomy gałęzi wymagają poprzedniego węzła. Niewydane punkty można wykorzystać później. Statystyki i umiejętności trwają tylko w aktualnej wyprawie. Oprawa: własne oryginalne grafiki pixel art, krótkie efekty dźwiękowe; bez muzyki i bez obcych zasobów. Gra nie wymaga internetu poza okresowym sprawdzaniem nowych publicznych wydań GitHuba. Kliknij Sprawdź aktualizacje w menu, aby przejść do nowszego podpisanego APK; Android sam potwierdza instalację.
+
+## Aktywne zdolności i synergie (0.7.0)
+MOC / RB uruchamia zdolność klasy tylko w aktywnej walce. Czas odnowienia nie resetuje się przy przejściu między pokojami. Efekty czasowe kończą się po walce; wszystkie obrażenia szanują mury.
+- Zwiadowca: Przeskok cienia — zryw 100 jednostek, 0,7 s osłony, CD 8 s.
+- Wojownik: Cios tarczą — fala 2,2 × bazowych obrażeń, spowolnienie 2,4 s, CD 10 s.
+- Berserker: Krwawy szał — +35% obrażeń i +20% tempa na 4 s, CD 12 s.
+- Mag: Promień many — 2,6 × bazowych obrażeń, przebija wrogów do pierwszej ściany, CD 9 s.
+- Paladyn: Sanktuarium — fala 1,4 × bazowych obrażeń i osłona na 1,5 s, CD 13 s.
+- Bard: Hymn burzy — +45% tempa przez 4 s oraz spowolnienie pobliskich wrogów, CD 11 s.
+
+Na poziomie 3 wybierz w drzewku jedną trwałą specjalizację na wyprawę: klasowa Moc (25% większy zasięg ochrony/zrywu, obrażenia lub czas działania) albo Błysk (25% krótsze CD). Nie zabiera punktu rozwoju. Nie można zmienić specjalizacji w tej samej wyprawie. Zapis v2 przenosi ją i CD; poprzednie zapisy v1 są akceptowane.
+Cztery kombinacje aktywują dodatkową mechanikę, gdy oba artefakty są wyposażone, bez dodatkowego slotu:
+- Kryształ lodu + Ładunek żaru: Lodowa eksplozja — promień 72 i spowolnienie 2,5 s.
+- Srebrny grot + Włócznia widmowa: Widmowe ostrze — dodatkowe przebicie.
+- Ślad błyskawicy + Rdzeń Golema: Piorunujący unik — promień 95, +25% obrażeń fali.
+- Oko komety + Oko Zaćmienia: Gwiezdne zaćmienie — 4,5 s premii po krytyku.
+Usunięcie jednego składnika usuwa synergię. Ekran STAT pokazuje aktywne kombinacje.
 
 ## Zapis lokalny i przygotowanie chmury
 Od 0.6.0 stan wyprawy jest zapisywany po osiągnięciu bezpiecznego pokoju (w pamięci prywatnej aplikacji). Z pauzy można wybrać Zapisz i wyjdź po oczyszczeniu pokoju; Kontynuuj w menu odtwarza wszystkie artefakty, statystyki, poziom, deterministyczny układ lochu i stan generatora. Zamknięcie w trakcie walki wraca do ostatniego bezpiecznego punktu; śmierć lub porzucenie usuwa zapis. Format wersjonowany z CRC32 i walidacją, przenośny między JVM/Android. Wspólny silnik przeniesiony do modułu :core.

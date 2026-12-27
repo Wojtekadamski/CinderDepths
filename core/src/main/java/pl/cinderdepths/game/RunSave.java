@@ -7,7 +7,7 @@ import java.util.zip.CRC32;
 /** Versioned, platform-independent safe-room checkpoint. No Java object deserialization. */
 public final class RunSave {
     public static final int MAX_BYTES=64*1024;
-    private static final int MAGIC=0x43445231,VERSION=1;
+    private static final int MAGIC=0x43445231,VERSION=2;
     public static boolean canSave(Game g){
         return g!=null&&g.current!=null&&g.current.cleared&&g.hp>0&&g.enemies.isEmpty()
                 &&(g.current.type!=Game.RoomType.BOSS||g.current.taken)
@@ -22,7 +22,7 @@ public final class RunSave {
             out.writeByte(g.hero.ordinal());out.writeByte(g.difficulty.ordinal());out.writeByte(g.runMode.ordinal());
             out.writeUTF(g.name);out.writeInt(g.floor);out.writeInt(g.hp);out.writeInt(g.coins);out.writeInt(g.kills);out.writeInt(g.score);out.writeInt(g.roomsCleared);
             out.writeInt(g.level);out.writeInt(g.xp);out.writeInt(g.points);out.writeInt(g.attackCount);
-            out.writeFloat(g.x);out.writeFloat(g.y);out.writeFloat(g.aimX);out.writeFloat(g.aimY);out.writeFloat(g.dashCd);out.writeFloat(g.shieldCd);out.writeFloat(g.bardTime);out.writeFloat(g.eclipseBuff);out.writeFloat(g.elapsed);out.writeBoolean(g.shield);
+            out.writeFloat(g.x);out.writeFloat(g.y);out.writeFloat(g.aimX);out.writeFloat(g.aimY);out.writeFloat(g.dashCd);out.writeFloat(g.shieldCd);out.writeFloat(g.bardTime);out.writeFloat(g.eclipseBuff);out.writeFloat(g.elapsed);out.writeBoolean(g.shield);out.writeByte(g.specialization.ordinal());out.writeFloat(g.abilityCd);
             out.writeByte(g.inventory.size());for(Game.Relic r:g.inventory)out.writeByte(r.ordinal());
             for(Game.Stat st:Game.Stat.values())out.writeInt(g.investments.getOrDefault(st,0));
             int skills=0;for(int i=0;i<9;i++)if(g.skillUnlocked[i])skills|=1<<i;out.writeShort(skills);
@@ -44,12 +44,13 @@ public final class RunSave {
         int payload=saved.length-8;CRC32 crc=new CRC32();crc.update(saved,0,payload);
         try(DataInputStream check=new DataInputStream(new ByteArrayInputStream(saved,payload,8))){if(check.readLong()!=crc.getValue())throw new IOException("Checkpoint checksum mismatch");}
         try(DataInputStream in=new DataInputStream(new ByteArrayInputStream(saved,0,payload))){
-            if(in.readInt()!=MAGIC||in.readInt()!=VERSION)throw new IOException("Unsupported checkpoint format");
+            if(in.readInt()!=MAGIC)throw new IOException("Unsupported checkpoint format");int version=in.readInt();if(version<1||version>VERSION)throw new IOException("Unsupported checkpoint format");
             Game g=new Game();g.runSeed=in.readLong();g.rng=new ReplayRandom(in.readLong());g.hero=readEnum(in,Game.Hero.values());g.difficulty=readEnum(in,Game.Difficulty.values());g.runMode=readEnum(in,Game.RunMode.values());
             g.name=in.readUTF();require(g.name.length()<=18&&!g.name.trim().isEmpty(),"name");g.floor=in.readInt();require(g.floor>0&&(g.runMode==Game.RunMode.ENDLESS||g.floor<=Game.FLOORS),"floor");
             int hp=in.readInt();g.coins=nonneg(in.readInt());g.kills=nonneg(in.readInt());g.score=nonneg(in.readInt());g.roomsCleared=nonneg(in.readInt());g.level=in.readInt();require(g.level>0,"level");g.xp=nonneg(in.readInt());g.points=nonneg(in.readInt());g.attackCount=nonneg(in.readInt());require(g.xp<g.xpNeeded(),"xp");
             g.x=finite(in.readFloat(),Game.R,Game.W-Game.R);g.y=finite(in.readFloat(),Game.R,Game.H-Game.R);g.aimX=finite(in.readFloat(),-1.1f,1.1f);g.aimY=finite(in.readFloat(),-1.1f,1.1f);
-            g.dashCd=finite(in.readFloat(),0,4);g.shieldCd=finite(in.readFloat(),0,12);g.bardTime=finite(in.readFloat(),0,8);float eclipse=finite(in.readFloat(),0,3);g.elapsed=finite(in.readFloat(),0,Float.MAX_VALUE);g.shield=in.readBoolean();require(!g.shield||g.hero==Game.Hero.PALADIN,"shield");
+            g.dashCd=finite(in.readFloat(),0,4);g.shieldCd=finite(in.readFloat(),0,12);g.bardTime=finite(in.readFloat(),0,8);float eclipse=finite(in.readFloat(),0,version>=2?4.5f:3);g.elapsed=finite(in.readFloat(),0,Float.MAX_VALUE);g.shield=in.readBoolean();require(!g.shield||g.hero==Game.Hero.PALADIN,"shield");
+            if(version>=2){g.specialization=readEnum(in,Game.Specialization.values());require(g.specialization==Game.Specialization.NONE||g.level>=3,"specialization");g.abilityCd=finite(in.readFloat(),0,g.ability().cooldown);}
             int count=in.readUnsignedByte();require(count<=Game.CAPACITY,"inventory");boolean weapon=false;Set<Game.Relic> unique=EnumSet.noneOf(Game.Relic.class);
             for(int i=0;i<count;i++){Game.Relic r=readEnum(in,Game.Relic.values());if(r.isWeapon()){require(!weapon,"multiple weapons");weapon=true;}if(r.isBossExclusive())require(unique.add(r),"duplicate unique");g.inventory.add(r);}
             long invested=0;for(Game.Stat st:Game.Stat.values()){int amount=nonneg(in.readInt());if(amount>0)g.investments.put(st,amount);invested+=amount;}
@@ -70,7 +71,7 @@ public final class RunSave {
             Set<Game.Room> visited=Collections.newSetFromMap(new IdentityHashMap<>());ArrayDeque<Game.Room> q=new ArrayDeque<>();q.add(g.rooms.get(0));visited.add(g.rooms.get(0));while(!q.isEmpty())for(Game.Room e:q.remove().exits)if(e!=null&&visited.add(e))q.add(e);require(visited.size()==n,"disconnected map");
             g.current=g.rooms.get(at);require(g.current.cleared&&g.current.seen&&(g.current.type!=Game.RoomType.BOSS||g.current.taken),"unsafe room");require(!g.blocked(g.x,g.y,Game.R),"blocked position");
             g.hp=hp;g.rebuildStats(null);require(hp>=1&&hp<=g.maxHp,"hp");g.hp=hp;
-            g.eclipseBuff=g.hasRelic(Game.Relic.ECLIPSE_EYE)?eclipse:0;g.mode=Game.Mode.PLAY;g.roomLock=.5f;g.fireCd=.15f;
+            g.eclipseBuff=g.hasRelic(Game.Relic.ECLIPSE_EYE)?Math.min(eclipse,g.hasSynergy(Game.Synergy.STAR_CRIT)?4.5f:3):0;g.mode=Game.Mode.PLAY;g.roomLock=.5f;g.fireCd=.15f;
             require(in.available()==0,"trailing bytes");return g;
         }catch(IllegalArgumentException|IndexOutOfBoundsException e){throw new IOException("Invalid checkpoint",e);}
     }

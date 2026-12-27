@@ -55,7 +55,7 @@ jobs:
           path: smoke-results/
           if-no-files-found: ignore
   release:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release))
     needs: verify
     runs-on: ubuntu-24.04
     permissions:
@@ -67,7 +67,23 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Check release version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle | head -1)
+          CODE=$(sed -n 's/.*versionCode \([0-9][0-9]*\).*/\1/p' app/build.gradle | head -1)
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-alpha|-beta)?$ && "$CODE" =~ ^[0-9]+$ ]]
+          TAG="v$VERSION-build$CODE"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Build signed release
+        if: steps.version.outputs.publish == 'true'
         env:
           CINDER_RELEASE_KEYSTORE: ${{ secrets.CINDER_RELEASE_KEYSTORE }}
           CINDER_RELEASE_PASSWORD: ${{ secrets.CINDER_RELEASE_PASSWORD }}
@@ -81,9 +97,11 @@ jobs:
           ./gradlew :app:assembleRelease --no-daemon
           mkdir -p artifacts
           cp app/build/outputs/apk/release/app-release.apk artifacts/CinderDepths.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs artifacts/CinderDepths.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs artifacts/CinderDepths.apk | tee "$RUNNER_TEMP/cinder-cert.txt"
+          grep -F 'Signer #1 certificate SHA-256 digest: dde65e3ac86f8b4a13f96a61e49ad5b8a2c2fd8ac2b265101a70ae689ef5cc35' "$RUNNER_TEMP/cinder-cert.txt"
           (cd artifacts && sha256sum CinderDepths.apk > CinderDepths.apk.sha256)
       - name: Publish new release
+        if: steps.version.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

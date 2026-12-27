@@ -139,14 +139,64 @@ public final class CoreTest{
         g.start(Game.Hero.WARRIOR,"Endless",543,Game.Difficulty.HARD,Game.RunMode.ENDLESS);g.level=100;g.xp=0;g.gainXp(g.xpNeeded());ok(g.level==101&&g.points==1,"progression beyond level 100");
         g.apply(Game.Relic.GOLEM_CORE);g.apply(Game.Relic.GOLEM_CORE);ok(g.inventory.size()==1,"unique bosses cannot duplicate in endless");
         g.start(Game.Hero.WARRIOR,"Classic",543,Game.Difficulty.NORMAL);g.floor=Game.FLOORS;ok(g.isFinalFloor()&&g.runMode==Game.RunMode.CLASSIC,"classic still ends");
+        // Active abilities have distinct effects, wall collision, combat-only cooldown and permanent specialization.
+        for(Game.Hero h:Game.Hero.values()){
+            g.start(h,"Active",42);ok(!g.castAbility()&&g.abilityCd==0,"ability unavailable outside fight "+h);
+            g.current.cleared=false;g.x=200;g.y=200;g.aimX=1;g.aimY=0;
+            Game.Enemy foe=new Game.Enemy(2,260,200,1000,15,99);g.enemies.add(foe);
+            float oldDamage=g.attackDamage(),oldRate=g.attackRate();
+            ok(g.castAbility()&&g.abilityCd==g.abilityCooldown(),"ability cast "+h);
+            ok(!g.castAbility(),"ability no repeat "+h);
+            switch(h){
+                case SCOUT:ok(Math.abs(g.x-300)<.01f&&g.invuln>=.69f,"shadow move and protection");break;
+                case WARRIOR:ok(foe.hp<1000&&foe.slow>0,"shield bash and slow");break;
+                case BERSERKER:ok(g.abilityTime==4&&g.attackDamage()>oldDamage&&g.attackRate()>oldRate,"fury buffs");break;
+                case MAGE:ok(foe.hp<1000&&g.friendlyRays.size()==1,"arcane damage and visual");break;
+                case PALADIN:ok(foe.hp<1000&&g.invuln>=1.5f,"sanctuary");break;
+                case BARD:ok(g.abilityTime==4&&g.attackRate()>oldRate&&foe.slow>0,"hymn");break;
+            }
+            float cd=g.abilityCd;g.mode=Game.Mode.PAUSE;g.step(.05f,0,0,0,0,false,true);ok(g.abilityCd==cd,"pause freezes active CD");
+            g.mode=Game.Mode.PLAY;g.step(.05f,0,0,0,0,false,false);ok(g.abilityCd<cd,"active cooldown ticking");
+            float remaining=g.abilityCd;g.enter(g.rooms.get(0),-1);ok(g.abilityCd==remaining&&g.abilityTime==0,"active cooldown persists between rooms");
+            g.mode=Game.Mode.SKILLS;ok(!g.chooseSpecialization(Game.Specialization.POWER),"level lock");
+            g.level=3;g.points=2;ok(g.chooseSpecialization(Game.Specialization.TEMPO)&&g.abilityCooldown()==g.ability().cooldown*.75f,"tempo specialization");
+            ok(!g.chooseSpecialization(Game.Specialization.POWER),"cannot respecialize");
+        }
+        g.start(Game.Hero.WARRIOR,"Power",42);g.level=3;g.points=2;g.mode=Game.Mode.SKILLS;ok(g.chooseSpecialization(Game.Specialization.POWER),"choose power");
+        g.mode=Game.Mode.PLAY;g.current.cleared=false;g.x=200;g.y=200;Game.Enemy powerTarget=new Game.Enemy(2,240,200,1000,15,99);g.enemies.add(powerTarget);
+        ok(g.castAbility()&&Math.abs((1000-powerTarget.hp)-g.damage*2.2f*1.25f)<.01f,"power increases damage by 25 percent");
+        g.start(Game.Hero.SCOUT,"Shadow",42);g.current.cleared=false;g.x=200;g.y=200;g.aimX=1;g.aimY=0;
+        g.enemies.add(new Game.Enemy(2,400,200,1000,15,99));g.current.obstacles.add(new Game.Obstacle(240,150,50,100,Game.ObstacleType.PIT));
+        ok(g.castAbility()&&g.x<240-Game.R+1,"shadow cannot leap pit");
+        g.start(Game.Hero.MAGE,"Beam",42);g.current.cleared=false;g.x=100;g.y=200;g.aimX=1;
+        Game.Enemy beforeWall=new Game.Enemy(2,130,200,1000,15,99),behindWall=new Game.Enemy(2,245,200,1000,15,99);
+        g.enemies.add(beforeWall);g.enemies.add(behindWall);g.current.obstacles.add(new Game.Obstacle(160,150,60,100,Game.ObstacleType.WALL));
+        ok(g.castAbility()&&beforeWall.hp<1000&&behindWall.hp==1000,"arcane beam respects wall");
+        g.start(Game.Hero.WARRIOR,"Synergies",42);g.apply(Game.Relic.FROST);g.apply(Game.Relic.BLAST);
+        ok(g.hasSynergy(Game.Synergy.ICE_BLAST)&&g.synergies().size()==1,"ice blast pair");
+        Game.Enemy iced=new Game.Enemy(2,260,200,100,15,99);g.enemies.add(iced);g.explode(200,200,10);
+        ok(iced.hp<100&&iced.slow>0&&g.blastRadius==72,"expanded slowing explosion");
+        g.inventory.remove(Game.Relic.FROST);g.rebuildStats(null);ok(!g.hasSynergy(Game.Synergy.ICE_BLAST),"removing ingredient disables synergy");
+        g.start(Game.Hero.MAGE,"Spear",42);g.apply(Game.Relic.LANCE);g.apply(Game.Relic.SPEAR);ok(g.pierce==6,"extra spear pierce");
+        g.start(Game.Hero.WARRIOR,"Dash",42);g.apply(Game.Relic.BOOTS);g.apply(Game.Relic.GOLEM_CORE);g.x=200;g.y=200;
+        Game.Enemy shocked=new Game.Enemy(2,291,200,100,15,99);g.enemies.add(shocked);g.step(.016f,0,0,0,0,true);
+        ok(g.blastRadius==95&&shocked.hp<100,"shock step expanded wave");
+        g.start(Game.Hero.WARRIOR,"Crit",42);g.apply(Game.Relic.GEM);g.apply(Game.Relic.ECLIPSE_EYE);g.onPlayerHit(new Game.Enemy(2,220,200,100,15,99),true);
+        ok(g.eclipseBuff==4.5f,"star crit timing");g.inventory.remove(Game.Relic.GEM);g.rebuildStats(null);ok(g.eclipseBuff==3,"synergy buff limited after removal");
         try{
             g.start(Game.Hero.MAGE,"Save",12345,Game.Difficulty.HARD,Game.RunMode.ENDLESS);g.floor=12;g.generate();g.enter(g.rooms.get(0),-1);
-            g.gainXp(600);g.spendStat(Game.Stat.DAMAGE);g.learn(6);g.apply(Game.Relic.SPEAR);g.apply(Game.Relic.GOLEM_CORE);g.x=150;g.y=200;g.coins=18;g.score=1515;g.kills=24;g.hp=3;g.attackCount=13;g.mode=Game.Mode.PLAY;
-            byte[] save=RunSave.encode(g);Game restored=RunSave.decode(save);ok(restored.floor==12&&restored.runMode==Game.RunMode.ENDLESS&&restored.difficulty==Game.Difficulty.HARD,"portable save mode/floor");
+            g.gainXp(600);g.spendStat(Game.Stat.DAMAGE);g.learn(6);g.apply(Game.Relic.SPEAR);g.apply(Game.Relic.GOLEM_CORE);g.x=150;g.y=200;g.coins=18;g.score=1515;g.kills=24;g.hp=3;g.attackCount=13;g.mode=Game.Mode.SKILLS;ok(g.chooseSpecialization(Game.Specialization.POWER),"power specialization at level three");g.abilityCd=5.5f;g.mode=Game.Mode.PLAY;
+            byte[] save=RunSave.encode(g);Game restored=RunSave.decode(save);ok(restored.specialization==Game.Specialization.POWER&&restored.abilityCd==5.5f,"specialization persisted");ok(restored.floor==12&&restored.runMode==Game.RunMode.ENDLESS&&restored.difficulty==Game.Difficulty.HARD,"portable save mode/floor");
             ok(restored.inventory.equals(g.inventory)&&restored.weapon==g.weapon&&restored.pierce==g.pierce&&restored.damage==g.damage&&restored.hp==3,"portable inventory and stats");
             ok(restored.level==g.level&&restored.xp==g.xp&&restored.points==g.points&&restored.skillUnlocked[6]&&restored.score==1515&&restored.kills==24,"portable progression");
             ok(restored.x==150&&restored.y==200&&restored.rooms.size()==g.rooms.size()&&restored.current.seed==g.current.seed,"portable room position and graph");
             ok(restored.rng.nextInt()==g.rng.nextInt(),"future loot RNG preserved");
+            java.io.ByteArrayInputStream raw=new java.io.ByteArrayInputStream(save);java.io.DataInputStream data=new java.io.DataInputStream(raw);
+            data.skipNBytes(27);data.readUTF();data.skipNBytes(77);
+            int off=save.length-raw.available();
+            java.io.ByteArrayOutputStream oldSave=new java.io.ByteArrayOutputStream();oldSave.write(save,0,off);oldSave.write(save,off+5,save.length-off-5-8);
+            byte[] payload=oldSave.toByteArray();payload[7]=1;java.util.zip.CRC32 crc=new java.util.zip.CRC32();crc.update(payload);oldSave.reset();oldSave.write(payload);new java.io.DataOutputStream(oldSave).writeLong(crc.getValue());
+            Game legacy=RunSave.decode(oldSave.toByteArray());ok(legacy.level==g.level&&legacy.specialization==Game.Specialization.NONE&&legacy.abilityCd==0,"v1 checkpoints migrate");
             CloudMerge.Snapshot local=new CloudMerge.Snapshot(0,2000,100,save),emptyRemote=new CloudMerge.Snapshot(0,0,0,null);
             ok(CloudMerge.plan(local,emptyRemote,null).choice==CloudMerge.Choice.UPLOAD_LOCAL,"first sync empty remote");
             CloudMerge.Snapshot remote=new CloudMerge.Snapshot(1,100,300,save);
