@@ -7,7 +7,7 @@ import java.util.zip.CRC32;
 /** Versioned, platform-independent safe-room checkpoint. No Java object deserialization. */
 public final class RunSave {
     public static final int MAX_BYTES=64*1024;
-    private static final int MAGIC=0x43445231,VERSION=4;
+    private static final int MAGIC=0x43445231,VERSION=5;
     public static boolean canSave(Game g){
         return g!=null&&g.current!=null&&g.current.cleared&&g.hp>0&&g.enemies.isEmpty()
                 &&(g.current.type!=Game.RoomType.BOSS||g.current.taken)
@@ -28,7 +28,7 @@ public final class RunSave {
             for(int count:g.killsByType)out.writeInt(count);
             out.writeByte(g.inventory.size());for(Game.Relic r:g.inventory)out.writeByte(r.ordinal());
             for(Game.Stat st:Game.Stat.values())out.writeInt(g.investments.getOrDefault(st,0));
-            int skills=0;for(int i=0;i<9;i++)if(g.skillUnlocked[i])skills|=1<<i;out.writeShort(skills);
+            int skills=0;for(int i=0;i<Game.SKILL_COUNT;i++)if(g.skillUnlocked[i])skills|=1<<i;out.writeShort(skills);
             out.writeByte(g.rooms.size());out.writeByte(g.rooms.indexOf(g.current));
             for(Game.Room r:g.rooms){
                 out.writeInt(r.x);out.writeInt(r.y);out.writeInt(r.seed);out.writeByte(r.type.ordinal());out.writeBoolean(r.seen);out.writeBoolean(r.cleared);out.writeBoolean(r.taken);out.writeByte(r.distance);out.writeByte((r.secretRevealed?1:0)|(r.shopHealed?2:0)|(r.shopRerolled?4:0));
@@ -64,7 +64,7 @@ public final class RunSave {
             int count=in.readUnsignedByte();require(count<=Game.CAPACITY,"inventory");boolean weapon=false;Set<Game.Relic> unique=EnumSet.noneOf(Game.Relic.class);
             for(int i=0;i<count;i++){Game.Relic r=readEnum(in,Game.Relic.values());require(r.ordinal()<Game.Relic.ASH_ECHO.ordinal()||version>=4&&g.relicAvailable(r),"locked relic");if(r.isWeapon()){require(!weapon,"multiple weapons");weapon=true;}if(r.isBossExclusive())require(unique.add(r),"duplicate unique");g.inventory.add(r);}
             long invested=0;for(Game.Stat st:Game.Stat.values()){int amount=nonneg(in.readInt());if(amount>0)g.investments.put(st,amount);invested+=amount;}
-            int skills=in.readUnsignedShort();require((skills&~511)==0,"skills");for(int i=0;i<9;i++){g.skillUnlocked[i]=(skills&(1<<i))!=0;if(g.skillUnlocked[i]&&i%3!=0)require(g.skillUnlocked[i-1],"skill prerequisites");}
+            int skills=in.readUnsignedShort();require((skills&~(version>=5?32767:511))==0,"skills");for(int i=0;i<Game.SKILL_COUNT;i++){g.skillUnlocked[i]=(skills&(1<<i))!=0;if(g.skillUnlocked[i]){require(g.level>=Game.requiredSkillLevel(i),"skill level");if(i%3!=0)require(g.skillUnlocked[i-1],"skill prerequisites");}}
             require(invested+Integer.bitCount(skills)+(long)g.points==(long)g.level-1,"progression budget");
             int n=in.readUnsignedByte(),at=in.readUnsignedByte();require(n==Game.roomCount(g.floor)&&at<n,"rooms/current");int[][] exits=new int[n][4];int starts=0,bosses=0,treasures=0,shops=0,secrets=0,events=0,elites=0,traps=0;
             for(int i=0;i<n;i++){

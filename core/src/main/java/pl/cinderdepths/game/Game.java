@@ -104,13 +104,34 @@ public final class Game {
         new Skill("Niezawodny cios","+8 pkt proc. szansy krytyka"),
         new Skill("Szybkie dłonie","+0,6 ataku/s")
     };
+    public static final int SKILL_COUNT=15;
+    private static final String[][] CLASS_BRANCHES={
+        {"CIEŃ","ŁOWCA","ZASADZKA"},
+        {"ŻELAZNA SKÓRA","AWANGARDA","TWIERDZA"},
+        {"SZAŁ","FURIA","KRWAWY PAKT"},
+        {"ARKANUM","RUNY","MROŹNY MISTRZ"},
+        {"OSŁONA","SANKTUARIUM","PRZYSIĘGA"},
+        {"ECHO","WIRTUOZ","HARMONIA"}
+    };
     static final Skill[][] CLASS_SKILLS={
-        {new Skill("Lekki krok","+24 szybkości ruchu"),new Skill("Cień bez zwłoki","Unik odnawia się o 25% szybciej"),new Skill("Sokole oko","+16 pkt proc. krytyka")},
-        {new Skill("Hart stali","+10 pkt proc. bloku"),new Skill("Niezłomność","+2 maks. HP i leczenie 2 HP"),new Skill("Mistrz broni","+7 obrażeń i +5 pkt proc. bloku")},
-        {new Skill("Budzący się szał","Szał aktywny już przy 65% HP"),new Skill("Wściekłość","Szał: +85% DMG, +45% tempa"),new Skill("Żądza krwi","W szale co 5 zabójstw +1 HP")},
-        {new Skill("Przenikanie","+1 przebicie pocisku"),new Skill("Zimne arkanum","Wszystkie pociski spowalniają"),new Skill("Burza many","+6 obrażeń i +0,6 ataku/s")},
-        {new Skill("Boska osłona","Tarcza odnawia się co 8,5 s"),new Skill("Zapał","Tarcza wraca po oczyszczeniu pokoju"),new Skill("Łaska","Pochłonięcie ciosu leczy 1 HP")},
-        {new Skill("Długie echo","Premia po zabójstwie trwa 8 s"),new Skill("Pieśń wojny","Echo: +45% tempa ataku"),new Skill("Hymn życia","Co 5 zabójstw odzyskaj 1 HP")}
+        {new Skill("Lekki krok","+24 szybkości ruchu"),new Skill("Cień bez zwłoki","Unik odnawia się o 25% szybciej"),new Skill("Sokole oko","+16 pkt proc. krytyka"),
+         new Skill("Daleki strzał","+18% obrażeń pocisku z dystansu ponad 160"),new Skill("Czujne oko","+10 pkt proc. krytyka"),new Skill("Przebicie cienia","+1 przebicie pocisku"),
+         new Skill("Bezgłośny krok","Przeskok cienia: -15% czasu odnowienia"),new Skill("Kontratak","Po uniku +20% obrażeń na 2 s"),new Skill("Mistrz cienia","Przeskok: +25% zasięgu i osłony")},
+        {new Skill("Hart stali","+10 pkt proc. bloku"),new Skill("Niezłomność","+2 maks. HP i leczenie 2 HP"),new Skill("Mistrz broni","+7 obrażeń i +5 pkt proc. bloku"),
+         new Skill("Szeroka tarcza","Cios tarczą: promień 115 zamiast 92"),new Skill("Uderzenie mistrza","Cios tarczą: +25% obrażeń"),new Skill("Gotowość","Cios tarczą: -15% czasu odnowienia"),
+         new Skill("Warownia","+2 maks. HP i leczenie 2 HP"),new Skill("Riposta","Blok: fala 50% DMG, promień 72"),new Skill("Stalowy rytm","Blok skraca odnowienie mocy o 1,5 s")},
+        {new Skill("Budzący się szał","Szał aktywny już przy 65% HP"),new Skill("Wściekłość","Szał: +85% DMG, +45% tempa"),new Skill("Żądza krwi","W szale co 5 zabójstw +1 HP"),
+         new Skill("Rozpalony szał","Krwawy szał: +1,5 s czasu działania"),new Skill("Czerwony pośpiech","Krwawy szał: +30% tempa zamiast 20%"),new Skill("Głód bitwy","Krwawy szał: -15% czasu odnowienia"),
+         new Skill("Blizny","+1 maks. HP i +6 pkt proc. bloku"),new Skill("Krew budzi ogień","Utrata HP skraca odnowienie mocy o 1,5 s"),new Skill("Nieugaszony","Oczyszczenie pokoju przy ≤50% HP: +1 HP")},
+        {new Skill("Przenikanie","+1 przebicie pocisku"),new Skill("Zimne arkanum","Wszystkie pociski spowalniają"),new Skill("Burza many","+6 obrażeń i +0,6 ataku/s"),
+         new Skill("Wielka wiązka","Promień many: zasięg 410 zamiast 330"),new Skill("Przeciążenie","Promień many: +25% obrażeń"),new Skill("Szybkie inkantacje","Promień many: -15% czasu odnowienia"),
+         new Skill("Lodowy znak","Pociski spowalniają przez 2,3 s"),new Skill("Kruchy lód","+15% obrażeń vs spowolnieni wrogowie"),new Skill("Głęboki mróz","+1 przebicie pocisku")},
+        {new Skill("Boska osłona","Tarcza odnawia się co 8,5 s"),new Skill("Zapał","Tarcza wraca po oczyszczeniu pokoju"),new Skill("Łaska","Pochłonięcie ciosu leczy 1 HP"),
+         new Skill("Krąg światła","Sanktuarium: promień 135 zamiast 110"),new Skill("Promienny mur","Sanktuarium: +25% czasu osłony"),new Skill("Modlitwa","Sanktuarium: -15% czasu odnowienia"),
+         new Skill("Święty oręż","+4 obrażenia podstawowe"),new Skill("Gniew przysięgi","Aktywna tarcza: +18% obrażeń"),new Skill("Pęknięcie światła","Pochłonięcie ciosu: fala 60% DMG, promień 80")},
+        {new Skill("Długie echo","Premia po zabójstwie trwa 8 s"),new Skill("Pieśń wojny","Echo: +45% tempa ataku"),new Skill("Hymn życia","Co 5 zabójstw odzyskaj 1 HP"),
+         new Skill("Długi refren","Hymn burzy: +1,5 s czasu działania"),new Skill("Pieśń bojowa","Hymn burzy: +55% tempa zamiast 45%"),new Skill("Rytm serca","Hymn burzy: -15% czasu odnowienia"),
+         new Skill("Żywy akord","+1 maks. HP i +0,3 ataku/s"),new Skill("Szybkie encore","Zabójstwo skraca odnowienie mocy o 0,4 s"),new Skill("Harmonia","Co 3 oczyszczone pokoje +1 HP")}
     };
     public enum RoomType {
         START,FIGHT,TREASURE,SHOP,BOSS,SECRET,EVENT,ELITE,TRAP;
@@ -185,11 +206,11 @@ public final class Game {
     public Ending ending=Ending.NONE;public RunMode runMode=RunMode.CLASSIC;public Difficulty difficulty=Difficulty.NORMAL;public Relic pendingRelic;public Mode offerMode;public Weapon weapon=Weapon.EMBER;public int forcedReplaceSlot=-1;public float slashTime,slashX,slashY,blastTime,blastX,blastY,blastRadius=52,eclipseBuff;public int attackCount;
     public int level=1,xp,points;public boolean levelPrompt,autoAttack;
     public Specialization specialization=Specialization.NONE;
-    public float abilityCd,abilityTime,abilityFlash,trapClock;public int trapWave;
+    public float abilityCd,abilityTime,abilityFlash,trapClock,classBuffTime;public int trapWave;
     public long runId,dailyEpochDay=-1;
     public int runUnlockMask,eliteKills,secretsVisited,runChronicleMask;
     public final int[] killsByType=new int[11];
-    public final EnumMap<Stat,Integer> investments=new EnumMap<>(Stat.class);public final boolean[] skillUnlocked=new boolean[9];
+    public final EnumMap<Stat,Integer> investments=new EnumMap<>(Stat.class);public final boolean[] skillUnlocked=new boolean[SKILL_COUNT];
     public Hero hero=Hero.SCOUT;public Mode mode=Mode.MENU;public Mode priorMode=Mode.PLAY;
     public Room current;public int floor=1,coins,kills,hp,maxHp,score,event,roomsCleared;
     public float x,y,damage,speed,rate,guard,crit,fireCd,dashCd,dashTime,invuln,shieldCd,bardTime,roomLock,elapsed,aimX=1,aimY=0,hitFlash;
@@ -209,7 +230,7 @@ public final class Game {
         if(runStyle==RunMode.DAILY){DailyChallenge daily=DailyChallenge.forDay(day);if(seed!=daily.seed||h!=daily.hero||difficulty!=daily.difficulty)throw new IllegalArgumentException("Invalid daily run");unlockMask=0;}
         ending=Ending.NONE;runId=id;dailyEpochDay=runStyle==RunMode.DAILY?day:-1;runUnlockMask=unlockMask&15;
         eliteKills=secretsVisited=runChronicleMask=0;Arrays.fill(killsByType,0);
-        specialization=Specialization.NONE;abilityCd=abilityTime=abilityFlash=0;
+        specialization=Specialization.NONE;abilityCd=abilityTime=abilityFlash=classBuffTime=0;
         this.runMode=runStyle;
         this.difficulty=difficulty;inventory.clear();pendingRelic=null;offerMode=null;weapon=Weapon.EMBER;forcedReplaceSlot=-1;slashTime=blastTime=eclipseBuff=0;attackCount=0;level=1;xp=points=0;levelPrompt=false;investments.clear();Arrays.fill(skillUnlocked,false);
         this.hero=h;this.name=name==null||name.trim().isEmpty()?"Wędrowiec":name.trim().substring(0,Math.min(18,name.trim().length()));runSeed=seed;rng=new ReplayRandom(seed);
@@ -355,7 +376,7 @@ public final class Game {
     public void enter(Room room,int from){
         current=room;
         if(!room.seen&&room.type==RoomType.SECRET){secretsVisited++;runChronicleMask|=1<<biomeIndex();event=4;}
-        current.seen=true;enemies.clear();shots.clear();sparks.clear();hazards.clear();friendlyRays.clear();roomLock=.4f;fireCd=.18f;trapClock=1.5f;trapWave=0;dashTime=0;hitFlash=0;slashTime=blastTime=abilityTime=abilityFlash=0;
+        current.seen=true;enemies.clear();shots.clear();sparks.clear();hazards.clear();friendlyRays.clear();roomLock=.4f;fireCd=.18f;trapClock=1.5f;trapWave=0;dashTime=0;hitFlash=0;slashTime=blastTime=abilityTime=abilityFlash=classBuffTime=0;
         x=W/2;y=H/2;
         if(from==0)y=35;else if(from==1)x=W-35;else if(from==2)y=H-35;else if(from==3)x=35;
         if(room.type==RoomType.SECRET)room.secretRevealed=true;
@@ -461,9 +482,12 @@ public final class Game {
         if(skillUnlocked[4])crit+=.08f;
         if(skillUnlocked[5])rate+=.60f;
         switch(hero){
-            case SCOUT:if(skillUnlocked[6])speed+=24;if(skillUnlocked[7])dashCooldown=Math.max(.65f,dashCooldown*.75f);if(skillUnlocked[8])crit+=.16f;break;
-            case WARRIOR:if(skillUnlocked[6])guard+=.10f;if(skillUnlocked[7])maxHp+=2;if(skillUnlocked[8]){damage+=7;guard+=.05f;}break;
-            case MAGE:if(skillUnlocked[6])pierce=Math.min(6,pierce+1);if(skillUnlocked[7])slow=true;if(skillUnlocked[8]){damage+=6;rate+=.60f;}break;
+            case SCOUT:if(skillUnlocked[6])speed+=24;if(skillUnlocked[7])dashCooldown=Math.max(.65f,dashCooldown*.75f);if(skillUnlocked[8])crit+=.16f;if(skillUnlocked[10])crit+=.10f;if(skillUnlocked[11])pierce=Math.min(6,pierce+1);break;
+            case WARRIOR:if(skillUnlocked[6])guard+=.10f;if(skillUnlocked[7])maxHp+=2;if(skillUnlocked[8]){damage+=7;guard+=.05f;}if(skillUnlocked[12])maxHp+=2;break;
+            case MAGE:if(skillUnlocked[6])pierce=Math.min(6,pierce+1);if(skillUnlocked[7])slow=true;if(skillUnlocked[8]){damage+=6;rate+=.60f;}if(skillUnlocked[12])slow=true;if(skillUnlocked[14])pierce=Math.min(6,pierce+1);break;
+            case BERSERKER:if(skillUnlocked[12]){maxHp++;guard+=.06f;}break;
+            case PALADIN:if(skillUnlocked[12])damage+=4;break;
+            case BARD:if(skillUnlocked[12]){maxHp++;rate+=.30f;}break;
             default:break;
         }
         if(!hasRelic(Relic.ECLIPSE_EYE))eclipseBuff=0;else if(!hasSynergy(Synergy.STAR_CRIT))eclipseBuff=Math.min(eclipseBuff,3f);
@@ -475,7 +499,22 @@ public final class Game {
     public boolean hasSynergy(Synergy s){return hasRelic(s.first)&&hasRelic(s.second);}
     public List<Synergy> synergies(){ArrayList<Synergy> result=new ArrayList<>();for(Synergy s:Synergy.values())if(hasSynergy(s))result.add(s);return Collections.unmodifiableList(result);}
     public Ability ability(){return Ability.values()[hero.ordinal()];}
-    public float abilityCooldown(){return ability().cooldown*(specialization==Specialization.TEMPO?.75f:1f);}
+    public float abilityCooldown(){return ability().cooldown*(specialization==Specialization.TEMPO?.75f:1f)*(skillUnlocked[hero==Hero.SCOUT?12:11]?.85f:1);}
+    public String classBranchName(int branch){if(branch<0||branch>2)throw new IllegalArgumentException();return CLASS_BRANCHES[hero.ordinal()][branch];}
+    public int learnedSkills(){int count=0;for(boolean learned:skillUnlocked)if(learned)count++;return count;}
+    public static int requiredSkillLevel(int i){if(i<0||i>=SKILL_COUNT)throw new IllegalArgumentException();return i<9?1:3+2*(i%3);}
+    public String skillRequirement(int i){if(skillUnlocked[i])return "ODBLOKOWANA";if(level<requiredSkillLevel(i))return "WYMAGA LVL "+requiredSkillLevel(i);if(i%3!=0&&!skillUnlocked[i-1])return "WYMAGA POPRZEDNIEJ";return points>0?"1 PKT • ODBLOKUJ":"BRAK PUNKTÓW";}
+    public String activeDescription(){
+        float p=abilityPower();
+        return switch(hero){
+            case SCOUT -> String.format(Locale.ROOT,"Zryw %.0f; osłona %.1f s",100*p*(skillUnlocked[14]?1.25f:1),.7f*p*(skillUnlocked[14]?1.25f:1));
+            case WARRIOR -> String.format(Locale.ROOT,"Fala %.1f× DMG, promień %d",2.2f*p*(skillUnlocked[10]?1.25f:1),skillUnlocked[9]?115:92);
+            case BERSERKER -> String.format(Locale.ROOT,"+35%% DMG, +%d%% tempa na %.1f s",skillUnlocked[10]?30:20,(4+(skillUnlocked[9]?1.5f:0))*p);
+            case MAGE -> String.format(Locale.ROOT,"Promień %.1f× DMG, zasięg %d",2.6f*p*(skillUnlocked[10]?1.25f:1),skillUnlocked[9]?410:330);
+            case PALADIN -> String.format(Locale.ROOT,"Fala %.1f× DMG; osłona %.1f s",1.4f*p,1.5f*p*(skillUnlocked[10]?1.25f:1));
+            case BARD -> String.format(Locale.ROOT,"+%d%% tempa na %.1f s; spowolnienie",skillUnlocked[10]?55:45,(4+(skillUnlocked[9]?1.5f:0))*p);
+        };
+    }
     public boolean chooseSpecialization(Specialization choice){
         if(choice==null||choice==Specialization.NONE||specialization!=Specialization.NONE||level<3||
            (mode!=Mode.SKILLS&&mode!=Mode.DEVELOP))return false;
@@ -490,20 +529,20 @@ public final class Game {
         abilityCd=abilityCooldown();abilityFlash=.40f;event=6;
         switch(ability()){
             case SHADOW:
-                float[] moved=move(x,y,aimX*100*boost,aimY*100*boost,R);
+                float shadow=boost*(skillUnlocked[14]?1.25f:1);float[] moved=move(x,y,aimX*100*shadow,aimY*100*shadow,R);
                 x=clamp(moved[0],R,W-R);y=clamp(moved[1],R,H-R);
-                invuln=Math.max(invuln,.7f*boost);burst(x,y,0xff72dfcc,18);break;
+                invuln=Math.max(invuln,.7f*shadow);burst(x,y,0xff72dfcc,18);break;
             case BASH:
-                pulse(x,y,92,damage*2.2f*boost);
-                slowArea(92,2.4f*boost);break;
+                float radius=skillUnlocked[9]?115:92;pulse(x,y,radius,damage*2.2f*boost*(skillUnlocked[10]?1.25f:1));
+                slowArea(radius,2.4f*boost);break;
             case FURY:
-                abilityTime=4*boost;burst(x,y,0xfff36b64,22);break;
+                abilityTime=(4+(skillUnlocked[9]?1.5f:0))*boost;burst(x,y,0xfff36b64,22);break;
             case ARCANE:
-                castArcane(damage*2.6f*boost);break;
+                castArcane(damage*2.6f*boost*(skillUnlocked[10]?1.25f:1));break;
             case SANCTUARY:
-                invuln=Math.max(invuln,1.5f*boost);pulse(x,y,110,damage*1.4f*boost);break;
+                invuln=Math.max(invuln,1.5f*boost*(skillUnlocked[10]?1.25f:1));pulse(x,y,skillUnlocked[9]?135:110,damage*1.4f*boost);break;
             case HYMN:
-                abilityTime=4*boost;slowArea(155,2.5f*boost);burst(x,y,0xff99d98b,22);break;
+                abilityTime=(4+(skillUnlocked[9]?1.5f:0))*boost;slowArea(155,2.5f*boost);burst(x,y,0xff99d98b,22);break;
         }
         return true;
     }
@@ -512,14 +551,14 @@ public final class Game {
     }
     private void castArcane(float amount){
         float xx=x,yy=y;
-        for(float travel=6;travel<=330;travel+=6){
+        for(float travel=6;travel<=(skillUnlocked[9]?410:330);travel+=6){
             float tx=x+aimX*travel,ty=y+aimY*travel;
             if(tx<0||tx>W||ty<0||ty>H||wallHit(xx,yy,tx,ty,3))break;xx=tx;yy=ty;
         }
         friendlyRays.add(new FriendlyRay(x,y,xx,yy));
         Hazard ray=new Hazard(HazardType.BEAM,x,y,xx,yy,9,0,0);
         for(Enemy e:enemies)if(e.hp>0&&ray.touches(e.x,e.y,e.r)&&!wallHit(x,y,e.x,e.y,0)){
-            e.hp-=amount;e.flash=.14f;onPlayerHit(e,false);
+            e.hp-=targetDamage(e,amount,false);e.flash=.14f;onPlayerHit(e,false);
         }
     }
     public int xpNeeded(){long n=Math.min(20_000L,Math.max(0L,(long)level-1));return (int)Math.min(500_000_000L,60+35*n+5*n*n);}
@@ -530,8 +569,8 @@ public final class Game {
             total-=xpNeeded();level++;if(points<Integer.MAX_VALUE)points++;levelPrompt=true;
         }xp=(int)Math.min(Integer.MAX_VALUE,total);
     }
-    public Skill skill(int i){if(i<0||i>8)throw new IllegalArgumentException();return i<6?COMMON[i]:CLASS_SKILLS[hero.ordinal()][i-6];}
-    public boolean canLearn(int i){return i>=0&&i<9&&points>0&&!skillUnlocked[i]&&(i%3==0||skillUnlocked[i-1]);}
+    public Skill skill(int i){if(i<0||i>=SKILL_COUNT)throw new IllegalArgumentException();return i<6?COMMON[i]:CLASS_SKILLS[hero.ordinal()][i-6];}
+    public boolean canLearn(int i){return i>=0&&i<SKILL_COUNT&&points>0&&level>=requiredSkillLevel(i)&&!skillUnlocked[i]&&(i%3==0||skillUnlocked[i-1]);}
     public boolean canSpend(Stat stat){return points>0&&(stat!=Stat.GUARD||guard<.60f)&&(stat!=Stat.CRIT||crit<.85f)&&(stat!=Stat.RATE||rate<12);}
     public boolean spendStat(Stat stat){
         if(!canSpend(stat))return false;
@@ -541,8 +580,8 @@ public final class Game {
         if(!canLearn(i))return false;int oldMax=maxHp;points--;skillUnlocked[i]=true;rebuildStats(null);hp=Math.min(maxHp,hp+maxHp-oldMax);event=4;return true;
     }
     public boolean rageActive(){return hero==Hero.BERSERKER&&hp<=(skillUnlocked[6]?.65f:.50f)*maxHp;}
-    public float attackDamage(){return damage*(hero==Hero.BERSERKER&&abilityTime>0?1.35f:1)*(rageActive()?(skillUnlocked[7]?1.85f:1.5f):1)*(weapon==Weapon.BLADE?1.65f:weapon==Weapon.BLAST?.85f:weapon==Weapon.SPEAR?.95f:1);}
-    public float attackRate(){return Math.min(12f,rate*(hero==Hero.BERSERKER&&abilityTime>0?1.20f:hero==Hero.BARD&&abilityTime>0?1.45f:1)*(rageActive()?(skillUnlocked[7]?1.45f:1.3f):1)*(hero==Hero.BARD&&bardTime>0?(skillUnlocked[7]?1.45f:1.25f):1)*(weapon==Weapon.BLADE?.70f:weapon==Weapon.BLAST?.72f:weapon==Weapon.SPEAR?.9f:1)*(eclipseBuff>0?1.25f:1));}
+    public float attackDamage(){return damage*(hero==Hero.SCOUT&&classBuffTime>0?1.20f:hero==Hero.PALADIN&&shield&&skillUnlocked[13]?1.18f:1)*(hero==Hero.BERSERKER&&abilityTime>0?1.35f:1)*(rageActive()?(skillUnlocked[7]?1.85f:1.5f):1)*(weapon==Weapon.BLADE?1.65f:weapon==Weapon.BLAST?.85f:weapon==Weapon.SPEAR?.95f:1);}
+    public float attackRate(){return Math.min(12f,rate*(hero==Hero.BERSERKER&&abilityTime>0?(skillUnlocked[10]?1.30f:1.20f):hero==Hero.BARD&&abilityTime>0?(skillUnlocked[10]?1.55f:1.45f):1)*(rageActive()?(skillUnlocked[7]?1.45f:1.3f):1)*(hero==Hero.BARD&&bardTime>0?(skillUnlocked[7]?1.45f:1.25f):1)*(weapon==Weapon.BLADE?.70f:weapon==Weapon.BLAST?.72f:weapon==Weapon.SPEAR?.9f:1)*(eclipseBuff>0?1.25f:1));}
     /** Optional assistance is deliberately disabled in Nightmare, regardless of preference. */
     public boolean autoAttackAvailable(){return autoAttack&&difficulty!=Difficulty.NIGHTMARE&&runMode!=RunMode.DAILY;}
     public Enemy autoTarget(){
@@ -556,14 +595,14 @@ public final class Game {
     public void step(float dt,float mx,float my,float ax,float ay,boolean dash){step(dt,mx,my,ax,ay,dash,false);}
     public void step(float dt,float mx,float my,float ax,float ay,boolean dash,boolean ability){
         if(mode!=Mode.PLAY)return;
-        dt=clamp(dt,0,.05f);elapsed+=dt;roomLock=Math.max(0,roomLock-dt);fireCd-=dt;dashCd=Math.max(0,dashCd-dt);dashTime=Math.max(0,dashTime-dt);invuln=Math.max(0,invuln-dt);hitFlash=Math.max(0,hitFlash-dt);bardTime=Math.max(0,bardTime-dt);slashTime=Math.max(0,slashTime-dt);blastTime=Math.max(0,blastTime-dt);eclipseBuff=Math.max(0,eclipseBuff-dt);abilityCd=Math.max(0,abilityCd-dt);abilityTime=Math.max(0,abilityTime-dt);abilityFlash=Math.max(0,abilityFlash-dt);
+        dt=clamp(dt,0,.05f);elapsed+=dt;roomLock=Math.max(0,roomLock-dt);fireCd-=dt;dashCd=Math.max(0,dashCd-dt);dashTime=Math.max(0,dashTime-dt);invuln=Math.max(0,invuln-dt);hitFlash=Math.max(0,hitFlash-dt);bardTime=Math.max(0,bardTime-dt);slashTime=Math.max(0,slashTime-dt);blastTime=Math.max(0,blastTime-dt);eclipseBuff=Math.max(0,eclipseBuff-dt);abilityCd=Math.max(0,abilityCd-dt);abilityTime=Math.max(0,abilityTime-dt);abilityFlash=Math.max(0,abilityFlash-dt);classBuffTime=Math.max(0,classBuffTime-dt);
         for(int i=friendlyRays.size()-1;i>=0;i--){FriendlyRay ray=friendlyRays.get(i);ray.life-=dt;if(ray.life<=0)friendlyRays.remove(i);}
         if(hero==Hero.PALADIN&&!shield){shieldCd=Math.max(0,shieldCd-dt);if(shieldCd<=0)shield=true;}
         float ml=len(mx,my),al=len(ax,ay);
         if(al<=.2f){Enemy target=autoTarget();if(target!=null){ax=target.x-x;ay=target.y-y;al=len(ax,ay);}}
         if(ml>1){mx/=ml;my/=ml;} if(al>.2f){aimX=ax/al;aimY=ay/al;}
         if(ability)castAbility();
-        if(dash&&dashCd<=0){dashCd=dashCooldown;dashTime=.19f;invuln=Math.max(invuln,.23f);if(hasRelic(Relic.GOLEM_CORE))pulse(x,y,hasSynergy(Synergy.SHOCK_STEP)?95:72,damage*.85f*(hasSynergy(Synergy.SHOCK_STEP)?1.25f:1));event=3;}
+        if(dash&&dashCd<=0){dashCd=dashCooldown;dashTime=.19f;invuln=Math.max(invuln,.23f);if(hero==Hero.SCOUT&&skillUnlocked[13])classBuffTime=2f;if(hasRelic(Relic.GOLEM_CORE))pulse(x,y,hasSynergy(Synergy.SHOCK_STEP)?95:72,damage*.85f*(hasSynergy(Synergy.SHOCK_STEP)?1.25f:1));event=3;}
         if(dashTime>0&&ml<.15f){mx=aimX;my=aimY;}
         float v=speed*(dashTime>0?3.5f:1);
         float[] moved=move(x,y,mx*v*dt,my*v*dt,R);x=moved[0];y=moved[1];
@@ -592,7 +631,7 @@ public final class Game {
             if(!remove&&s.hostile&&distance(x,y,s.x,s.y)<R+s.r){hurt();remove=true;}
             if(!remove&&!s.hostile){
                 for(Enemy e:enemies)if(e.hp>0&&!s.hit.contains(e)&&distance(e.x,e.y,s.x,s.y)<e.r+s.r){
-                    e.hp-=s.damage;e.flash=.11f;if(s.slow)e.slow=1.6f;onPlayerHit(e,s.crit);s.hit.add(e);burst(s.x,s.y,s.crit?0xffffe8a3:0xffff9855,5);
+                    e.hp-=targetDamage(e,s.damage,true);e.flash=.11f;if(s.slow)e.slow=Math.max(e.slow,slowDuration());onPlayerHit(e,s.crit);s.hit.add(e);burst(s.x,s.y,s.crit?0xffffe8a3:0xffff9855,5);
                     if(s.explosive||s.pierce--<=0){remove=true;break;}
                 }
             }
@@ -601,13 +640,13 @@ public final class Game {
         for(int i=enemies.size()-1;i>=0;i--){
             Enemy e=enemies.get(i);if(e.hp<=0){
                 enemies.remove(i);kills++;if(killsByType[e.type]<Integer.MAX_VALUE)killsByType[e.type]++;if(e.elite&&eliteKills<Integer.MAX_VALUE)eliteKills++;gainXp(e.elite?Math.round(xpFor(e.type)*1.65f):xpFor(e.type));score+=isBoss(e.type)?250:e.elite?80:25;if(e.elite)coins+=2;burst(e.x,e.y,0xffdb5964,isBoss(e.type)?35:13);event=2;
-                if(hero==Hero.BARD){bardTime=skillUnlocked[6]?8:5;if(skillUnlocked[8]&&kills%5==0)hp=Math.min(maxHp,hp+1);}
+                if(hero==Hero.BARD){bardTime=skillUnlocked[6]?8:5;if(skillUnlocked[8]&&kills%5==0)hp=Math.min(maxHp,hp+1);if(skillUnlocked[13])abilityCd=Math.max(0,abilityCd-.4f);}
                 if(rageActive()&&skillUnlocked[8]&&kills%5==0)hp=Math.min(maxHp,hp+1);
                 if(leech>0&&kills%Math.max(3,10-leech)==0)hp=Math.min(maxHp,hp+1);
             }
         }
         if(enemies.isEmpty()&&!current.cleared){
-            current.cleared=true;abilityTime=abilityFlash=0;roomsCleared++;if(skillUnlocked[2]&&roomsCleared%4==0)hp=Math.min(maxHp,hp+1);if(hero==Hero.PALADIN&&skillUnlocked[7]){shield=true;shieldCd=0;}coins+=current.type==RoomType.BOSS?7:2;score+=50;shots.removeIf(s->s.hostile);hazards.clear();
+            current.cleared=true;abilityTime=abilityFlash=0;roomsCleared++;if(hero==Hero.BERSERKER&&skillUnlocked[14]&&hp>0&&hp<=.5f*maxHp)hp=Math.min(maxHp,hp+1);if(hero==Hero.BARD&&skillUnlocked[14]&&roomsCleared%3==0&&hp>0)hp=Math.min(maxHp,hp+1);if(skillUnlocked[2]&&roomsCleared%4==0)hp=Math.min(maxHp,hp+1);if(hero==Hero.PALADIN&&skillUnlocked[7]){shield=true;shieldCd=0;}coins+=current.type==RoomType.BOSS?7:2;score+=50;shots.removeIf(s->s.hostile);hazards.clear();
             if(current.type==RoomType.BOSS||rng.nextFloat()<.24f){hp=Math.min(maxHp,hp+1);}event=4;
             if(current.type==RoomType.BOSS){current.offers=bossOffer();current.taken=false;mode=Mode.RELIC;}
         }
@@ -622,11 +661,17 @@ public final class Game {
             float ex=e.x-x,ey=e.y-y,dist=Math.max(.01f,len(ex,ey));
             float arc=.50f-split*.17f;
             if(e.hp>0&&dist<=78+e.r&&(ex*dx+ey*dy)/dist>=arc&&!wallHit(x,y,e.x,e.y,2)){
-                e.hp-=d;e.flash=.12f;if(slow)e.slow=1.6f;onPlayerHit(e,critical);burst(e.x,e.y,critical?0xffffeb9c:0xffff9855,8);
+                e.hp-=targetDamage(e,d,false);e.flash=.12f;if(slow)e.slow=Math.max(e.slow,slowDuration());onPlayerHit(e,critical);burst(e.x,e.y,critical?0xffffeb9c:0xffff9855,8);
             }
         }
         burst(x+dx*45,y+dy*45,0xffffb85f,7);
     }
+    float targetDamage(Enemy e,float base,boolean projectile){
+        if(hero==Hero.SCOUT&&skillUnlocked[9]&&projectile&&distance(x,y,e.x,e.y)>160)base*=1.18f;
+        if(hero==Hero.MAGE&&skillUnlocked[13]&&e.slow>0)base*=1.15f;
+        return base;
+    }
+    float slowDuration(){return hero==Hero.MAGE&&skillUnlocked[12]?2.3f:1.6f;}
     void onPlayerHit(Enemy e,boolean critical){
         if(critical&&hasRelic(Relic.ECLIPSE_EYE))eclipseBuff=hasSynergy(Synergy.STAR_CRIT)?4.5f:3;
         if(hasRelic(Relic.QUEEN_HEART)&&e.hp>0){e.poisonTime=2.5f;e.poisonDamage=Math.max(3,damage*.24f);}
@@ -634,7 +679,7 @@ public final class Game {
     void pulse(float xx,float yy,float radius,float d){
         blastTime=.25f;blastX=xx;blastY=yy;blastRadius=radius;burst(xx,yy,0xffff7845,20);
         for(Enemy e:enemies)if(e.hp>0&&distance(e.x,e.y,xx,yy)<radius+e.r&&!wallHit(xx,yy,e.x,e.y,0)){
-            e.hp-=d;e.flash=.13f;onPlayerHit(e,false);
+            e.hp-=targetDamage(e,d,false);e.flash=.13f;onPlayerHit(e,false);
         }
     }
     void explode(float xx,float yy,float d){
@@ -657,7 +702,7 @@ public final class Game {
             }
             friendlyRays.add(new FriendlyRay(x,y,xx,yy));
             Hazard ray=new Hazard(HazardType.BEAM,x,y,xx,yy,8,0,0);
-            for(Enemy e:enemies)if(e.hp>0&&ray.touches(e.x,e.y,e.r)&&hit.add(e)){e.hp-=damage*.70f;e.flash=.14f;onPlayerHit(e,false);}
+            for(Enemy e:enemies)if(e.hp>0&&ray.touches(e.x,e.y,e.r)&&hit.add(e)){e.hp-=targetDamage(e,damage*.70f,false);e.flash=.14f;onPlayerHit(e,false);}
         }
     }
     void fire(float dx,float dy,float angle){
@@ -831,9 +876,9 @@ public final class Game {
     }
     public void hurt(){
         if(invuln>0||hp<=0)return;invuln=1.05f;
-        if(shield){shield=false;shieldCd=skillUnlocked[6]?8.5f:12;if(hero==Hero.PALADIN&&skillUnlocked[8])hp=Math.min(maxHp,hp+1);burst(x,y,0xff82d7e9,12);event=3;return;}
-        if(rng.nextFloat()<guard){burst(x,y,0xff82d7e9,9);event=3;return;}
-        hp--;hitFlash=.2f;burst(x,y,0xfff5697b,12);event=3;
+        if(shield){shield=false;shieldCd=skillUnlocked[6]?8.5f:12;if(hero==Hero.PALADIN&&skillUnlocked[8])hp=Math.min(maxHp,hp+1);if(hero==Hero.PALADIN&&skillUnlocked[14]&&current!=null)pulse(x,y,80,damage*.60f);burst(x,y,0xff82d7e9,12);event=3;return;}
+        if(rng.nextFloat()<guard){if(hero==Hero.WARRIOR&&skillUnlocked[13]&&current!=null)pulse(x,y,72,damage*.50f);if(hero==Hero.WARRIOR&&skillUnlocked[14])abilityCd=Math.max(0,abilityCd-1.5f);burst(x,y,0xff82d7e9,9);event=3;return;}
+        hp--;if(hero==Hero.BERSERKER&&skillUnlocked[13])abilityCd=Math.max(0,abilityCd-1.5f);hitFlash=.2f;burst(x,y,0xfff5697b,12);event=3;
     }
     void burst(float x,float y,int color,int amount){for(int i=0;i<amount&&sparks.size()<260;i++){float a=rng.nextFloat()*6.283f,v=40+rng.nextFloat()*105;sparks.add(new Spark(x,y,(float)Math.cos(a)*v,(float)Math.sin(a)*v,.2f+rng.nextFloat()*.35f,color));}}
 }

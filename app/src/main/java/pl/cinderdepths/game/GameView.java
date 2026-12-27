@@ -37,7 +37,7 @@ final class GameView extends View {
 
     private String heroName="";
     private final MetaProfile profile;
-    private int profileTab,lorePage;
+    private int profileTab,lorePage,skillTab=1;
     private boolean profileDirty,finalizedRun;
     private final java.security.SecureRandom runIds=new java.security.SecureRandom();
     private boolean hasCheckpoint;private long checkpointStamp=Long.MIN_VALUE;private int bestClassic,bestEndless;private Game.RunMode chosenRunMode=Game.RunMode.CLASSIC;private boolean autoAttack;private Game.Mode settingsReturn=Game.Mode.MENU;private Game.Difficulty chosenDifficulty=Game.Difficulty.NORMAL;private int tutorialPage;private boolean tutorialFromStart;
@@ -150,7 +150,7 @@ final class GameView extends View {
         button(c,335,440,330,49,"SPRAWDŹ AKTUALIZACJE",selection==2+shift);
         button(c,335,497,330,49,"USTAWIENIA",selection==3+shift);
         button(c,744,26,232,54,"PROFIL I KRONIKA",selection==4+shift);
-        text(c,"Rekord klasyk: "+bestClassic+"   •   Bez końca: "+bestEndless+"   •   1.0.0 α",500,558,15,MUTED,false,true);
+        text(c,"Rekord klasyk: "+bestClassic+"   •   Bez końca: "+bestEndless+"   •   1.1.0 α",500,558,15,MUTED,false,true);
         text(c,"DOTYK  /  KONTROLER",22,576,13,TEAL,true,false);
     }
     private void profileScreen(Canvas c){
@@ -334,8 +334,8 @@ final class GameView extends View {
             p.setColor(((int)(220*a)<<24)|0xffb66b);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(11*a+3);c.drawArc(px-73,py-73,px+73,py+73,theta-sweep/2,sweep,false,p);p.setStyle(Paint.Style.FILL);}
         circle(c,px,py+10,15,0x88000000);ring(c,px,py,16,classColors[game.hero.ordinal()],2);
         if(game.shield)ring(c,px,py,24,0xff8adbec,2);
-        if(game.abilityFlash>0||game.abilityTime>0)ring(c,px,py,32+(float)Math.sin(game.elapsed*12)*3,classColors[game.hero.ordinal()],4);
-        if(game.invuln<=0||((int)(game.invuln*14))%2==0){sprite(c,portraits[game.hero.ordinal()],px,py-5+(reducedMotion?0:(float)Math.sin(game.elapsed*(game.dashTime>0?24:9))*2),47);circle(c,px+game.aimX*18,py+game.aimY*18,3,GOLD);}
+        if(game.abilityFlash>0||game.abilityTime>0||game.classBuffTime>0)ring(c,px,py,32+(float)Math.sin(game.elapsed*12)*3,classColors[game.hero.ordinal()],4);
+        if(reducedMotion||game.invuln<=0||((int)(game.invuln*14))%2==0){sprite(c,portraits[game.hero.ordinal()],px,py-5+(reducedMotion?0:(float)Math.sin(game.elapsed*(game.dashTime>0?24:9))*2),47);circle(c,px+game.aimX*18,py+game.aimY*18,3,GOLD);}
         for(Game.Spark s:game.sparks){int alpha=(int)(255*Game.clamp(s.life/s.max,0,1));circle(c,L+s.x,T+s.y,2.4f,(s.color&0xffffff)|(alpha<<24));}
         for(DamageFloat hit:damageFloats){
             int alpha=(int)(255*Game.clamp(hit.life/.72f,0,1));float yy=T+hit.y-(reducedMotion?0:30*(1-hit.life/.72f));text(c,(hit.player?"−":"")+hit.amount,L+hit.x,yy,hit.player?21:17,((hit.player?RED:GOLD)&0xffffff)|(alpha<<24),true,true);
@@ -353,7 +353,8 @@ final class GameView extends View {
         text(c,"BLK "+Math.round(game.guard*100)+"%   CRIT "+Math.round(game.crit*100)+"%   "+game.inventory.size()+"/6 artefaktów",425,53,14,MUTED,false,false);
         text(c,"LVL "+game.level+"  •  EXP "+game.xp+"/"+game.xpNeeded(),425,76,15,GOLD,true,false);
         rect(c,425,82,220,7,0xff3d3044);rect(c,425,82,220*Game.clamp((float)game.xp/game.xpNeeded(),0,1),7,TEAL);
-        if(game.rageActive())text(c,"SZAŁ",662,79,14,RED,true,false);
+        if(game.classBuffTime>0)text(c,"KONTRA "+fmt(game.classBuffTime)+"s",657,79,14,TEAL,true,false);
+        else if(game.rageActive())text(c,"SZAŁ",662,79,14,RED,true,false);
         else if(game.hero==Game.Hero.BARD&&game.bardTime>0)text(c,"ECHO "+fmt(game.bardTime)+"s",657,79,14,TEAL,true,false);
         else if(game.hero==Game.Hero.PALADIN)text(c,game.shield?"TARCZA ✓":"TARCZA "+fmt(game.shieldCd)+"s",655,79,14,TEAL,true,false);
         if(game.eclipseBuff>0)text(c,"OKO "+fmt(game.eclipseBuff)+"s",655,96,12,GOLD,true,false);
@@ -410,8 +411,8 @@ final class GameView extends View {
     }
     private void development(Canvas c){
         dim(c);text(c,"ROZWÓJ POSTACI",500,66,35,GOLD,true,true);
-        text(c,"Poziom "+game.level+"   •   Punkty rozwoju: "+game.points,500,103,23,TEAL,true,true);
-        button(c,65,123,340,43,"STATYSTYKI",true);button(c,595,123,340,43,"DRZEWKO  [Y]",false);
+        text(c,"Poziom "+game.level+"   •   Punkty: "+game.points+"   •   Talenty "+game.learnedSkills()+"/"+Game.SKILL_COUNT,500,103,23,TEAL,true,true);
+        button(c,65,123,340,43,"STATYSTYKI",true);button(c,595,123,340,43,"TALENTY  [Y]",false);
         Game.Stat[] stats=Game.Stat.values();
         for(int i=0;i<6;i++){
             Game.Stat st=stats[i];float x=43+(i%3)*309,y=188+(i/3)*153;
@@ -424,20 +425,25 @@ final class GameView extends View {
         button(c,330,522,340,55,"WRÓĆ DO GRY  [B]",false);
         text(c,"Wydaj punkt albo zachowaj na później",500,505,15,MUTED,false,true);
     }
+    private int skillCols(){return skillTab==1?3:2;}
+    private int skillBase(){return skillTab==1?6:0;}
+    private float skillX(int col){return skillTab==1?47+col*309:47+col*466;}
+    private float skillW(){return skillTab==1?291:440;}
+    private void openSkillTree(int tab){game.mode=Game.Mode.SKILLS;skillTab=tab;selection=0;clearInput();}
     private void skillTree(Canvas c){
-        dim(c);text(c,"DRZEWKO UMIEJĘTNOŚCI",500,61,34,GOLD,true,true);
-        text(c,"Punkty: "+game.points+"  •  każdy węzeł kosztuje 1 punkt",500,97,20,TEAL,true,true);
-        button(c,65,116,340,41,"STATYSTYKI  [Y]",false);button(c,595,116,340,41,"DRZEWKO",true);
-        String[] branches={"PRZETRWANIE","SIŁA OGNIA",game.hero.name.toUpperCase(Locale.ROOT)};
-        for(int col=0;col<3;col++){
-            float x=47+col*309;text(c,branches[col],x+145,184,19,col==2?classColors[game.hero.ordinal()]:GOLD,true,true);
+        dim(c);text(c,skillTab==1?"TALENTY KLASY: "+game.hero.name.toUpperCase(Locale.ROOT):"TALENTY PODSTAWOWE",500,61,31,GOLD,true,true);
+        text(c,"LVL "+game.level+" • Punkty "+game.points+" • Talenty "+game.learnedSkills()+"/"+Game.SKILL_COUNT+"  •  Y: zakładki",500,97,19,TEAL,true,true);
+        button(c,24,116,302,41,"STATYSTYKI",false);button(c,349,116,302,41,"PODSTAWY",skillTab==0);button(c,674,116,302,41,"KLASA",skillTab==1);
+        for(int col=0;col<skillCols();col++){
+            float x=skillX(col),w=skillW();String branch=skillTab==1?game.classBranchName(col):col==0?"PRZETRWANIE":"SIŁA OGNIA";
+            text(c,branch,x+w/2,184,19,skillTab==1?classColors[game.hero.ordinal()]:GOLD,true,true);
             for(int tier=0;tier<3;tier++){
-                int i=col*3+tier;float y=198+tier*103;boolean learned=game.skillUnlocked[i];boolean unlocked=game.canLearn(i);
-                if(tier>0)line(c,x+145,y-13,x+145,y,game.skillUnlocked[i-1]?TEAL:EDGE,4);
-                box(c,x,y,291,90,learned?0xff283a39:selection==i?0xff3d2c3c:PANEL,learned?TEAL:selection==i?GOLD:EDGE);
+                int cell=col*3+tier,i=skillBase()+cell;float y=198+tier*103;boolean learned=game.skillUnlocked[i];boolean unlocked=game.canLearn(i);
+                if(tier>0)line(c,x+w/2,y-13,x+w/2,y,game.skillUnlocked[i-1]?TEAL:EDGE,4);
+                box(c,x,y,w,90,learned?0xff283a39:selection==cell?0xff3d2c3c:PANEL,learned?TEAL:selection==cell?GOLD:EDGE);
                 Game.Skill sk=game.skill(i);text(c,sk.title,x+11,y+25,20,learned?TEAL:GOLD,true,false);
-                wrap(c,sk.description,x+11,y+46,267,14,INK,17);
-                text(c,learned?"✓ ODBLOKOWANA":unlocked?"1 PKT • ODBLOKUJ":tier>0&&!game.skillUnlocked[i-1]?"WYMAGA POPRZEDNIEJ":"BRAK PUNKTÓW",x+145,y+80,12,learned?TEAL:unlocked?GOLD:MUTED,true,true);
+                wrap(c,sk.description,x+11,y+46,w-24,14,INK,17);
+                text(c,(learned?"✓ ":"")+game.skillRequirement(i),x+w/2,y+80,12,learned?TEAL:unlocked?GOLD:MUTED,true,true);
             }
         }
         String specialization=game.specialization==Game.Specialization.NONE?(game.level<3?"Specjalizacja od poziomu 3":"Wybierz jedną specjalizację na wyprawę"):game.specialization==Game.Specialization.POWER?"Wybrano: "+game.ability().specialization:"Wybrano: Błysk";
@@ -494,11 +500,11 @@ final class GameView extends View {
         text(c,game.name+" • "+game.hero.name+" • LVL "+game.level,340,131,28,INK,true,false);text(c,game.hero.passive,340,159,20,GOLD,true,false);wrap(c,game.hero.description,340,187,620,16,MUTED,22);
         String[] stats={"HP: "+game.hp+"/"+game.maxHp,"Obrażenia: "+fmt(game.attackDamage()),"Ruch: "+(int)game.speed,"Tempo: "+fmt(game.attackRate())+"/s","Blok: "+Math.round(game.guard*100)+"%","Krytyk: "+Math.round(game.crit*100)+"%","Przebicie: "+game.pierce,"Unik: "+fmt(game.dashCooldown)+" s"};
         for(int i=0;i<stats.length;i++)text(c,stats[i],340+i%2*287,229+i/2*30,20,INK,true,false);
-        text(c,"ARTEFAKTY  •  "+game.weapon.title+"  •  Punkty: "+game.points,90,381,18,GOLD,true,false);
+        text(c,"ARTEFAKTY  •  "+game.weapon.title+"  •  Punkty: "+game.points+"  •  Talenty "+game.learnedSkills()+"/"+Game.SKILL_COUNT,90,381,18,GOLD,true,false);
         int i=0;for(Game.Relic r:game.inventory){float x=90+(i%3)*280,y=412+(i/3)*40;image(c,relicArt[r.art],x,y-22,27,27);text(c,r.name,x+32,y,15,INK,false,false);i++;}text(c,"Sloty: "+game.inventory.size()+"/6",730,381,18,TEAL,true,false);
         if(i==0)text(c,"Brak zebranych reliktów",90,417,16,MUTED,false,false);
         text(c,"MOC: "+game.ability().title+"  •  "+fmt(game.abilityCooldown())+" s CD",90,484,16,TEAL,true,false);
-        text(c,game.ability().description,90,503,15,MUTED,false,false);
+        text(c,game.activeDescription(),90,503,15,MUTED,false,false);
         String synergy=game.synergies().stream().map(s->s.title).collect(java.util.stream.Collectors.joining(" • "));
         text(c,"Synergie: "+(synergy.isEmpty()?"brak":synergy),90,523,14,GOLD,true,false);
         button(c,365,536,270,48,"WRÓĆ",true);
@@ -550,7 +556,7 @@ final class GameView extends View {
             "Mury zatrzymują postać i pociski obu stron. Przepaści zatrzymują postać i wrogów, ale pociski przelatują nad nimi. Pomarańczowa zapowiedź oznacza pułapkę; opuść jej obszar. Elity świecą złotem i wystrzeliwują salwy.",
             "Kufry, kupiec i bossowie oferują artefakty zmieniające statystyki. Masz 6 slotów. Miecz, włócznia lub wybuchowy ostrzał zmieniają broń; tylko jedna transformacja broni może być aktywna. Wymień artefakt albo pozostaw obecny zestaw.",
             "Bossowie mają różne fazy i ostrzeżenia: szarże, salwy, spirale, zielone pola i runiczne wiązki. Po walce wybierz nagrodę i dotknij portalu lub B. Klasyk kończy się po pięciu piętrach; Bez końca trwa aż do śmierci. STAT/X pokazuje build, Start pauzuje.",
-            "Za przeciwników i bossów zdobywasz EXP. Wyższa trudność daje mnożnik. Każdy poziom przyznaje punkt: wydaj go na statystykę lub odblokuj węzeł drzewka. Y otwiera rozwój. Od poziomu 3 w drzewku wybierz silniejszą moc [LB] lub szybsze odnowienie [RB]."
+            "Za przeciwników i bossów zdobywasz EXP. Wyższa trudność daje mnożnik. Każdy poziom przyznaje punkt: wydaj go na statystykę lub odblokuj węzeł drzewka. Y przełącza statystyki, talenty klasy i podstawy. Nowe ścieżki otwierają się na LVL 3, 5 i 7; specjalizacja od LVL 3."
         };
         text(c,titles[tutorialPage],500,145,30,GOLD,true,true);
         if(tutorialPage==0){joystick(c,300,265,.8f,-.5f,"RUCH");sprite(c,"hero",500,257,90);line(c,550,257,680,257,TEAL,5);rect(c,693,219,13,76,TEAL);}
@@ -637,12 +643,14 @@ final class GameView extends View {
                 for(int i=0;i<game.inventory.size();i++)if(in(x,y,40+(i%3)*309,150+(i/3)*169,292,152)){game.replaceRelic(i);selection=0;return;}
                 if(in(x,y,305,513,390,54))back();break;
             case DEVELOP:
-                if(in(x,y,595,123,340,43)){game.mode=Game.Mode.SKILLS;selection=0;break;}
+                if(in(x,y,595,123,340,43)){openSkillTree(1);break;}
                 for(int i=0;i<6;i++)if(in(x,y,43+(i%3)*309,188+(i/3)*153,294,135)){game.spendStat(Game.Stat.values()[i]);selection=i;return;}
                 if(in(x,y,330,522,340,55))closeDevelopment();break;
             case SKILLS:
-                if(in(x,y,65,116,340,41)){game.mode=Game.Mode.DEVELOP;selection=0;break;}
-                for(int col=0;col<3;col++)for(int tier=0;tier<3;tier++)if(in(x,y,47+col*309,198+tier*103,291,90)){int i=col*3+tier;game.learn(i);selection=i;return;}
+                if(in(x,y,24,116,302,41)){game.mode=Game.Mode.DEVELOP;selection=0;break;}
+                if(in(x,y,349,116,302,41)){openSkillTree(0);break;}
+                if(in(x,y,674,116,302,41)){openSkillTree(1);break;}
+                for(int col=0;col<skillCols();col++)for(int tier=0;tier<3;tier++)if(in(x,y,skillX(col),198+tier*103,skillW(),90)){int cell=col*3+tier;game.learn(skillBase()+cell);selection=cell;return;}
                 if(in(x,y,24,525,286,52))game.chooseSpecialization(Game.Specialization.POWER);
                 else if(in(x,y,690,525,286,52))game.chooseSpecialization(Game.Specialization.TEMPO);
                 else if(in(x,y,330,525,340,52))closeDevelopment();break;
@@ -680,7 +688,7 @@ final class GameView extends View {
             return true;
         }return super.onGenericMotionEvent(e);
     }
-    private void nav(int x,int y){if(game.mode==Game.Mode.PROFILE){if(x!=0)profileTab=Math.floorMod(profileTab+x,5);if(y!=0&&profileTab==3)lorePage=Math.max(0,Math.min(6,lorePage+y));return;}if(game.mode==Game.Mode.TUTORIAL||game.mode==Game.Mode.STATS||game.mode==Game.Mode.STORY)return;if(game.mode==Game.Mode.REPLACE&&game.forcedReplaceSlot>=0){selection=game.forcedReplaceSlot;return;}int n=game.mode==Game.Mode.SKILLS?9:game.mode==Game.Mode.CLASSES||game.mode==Game.Mode.REPLACE||game.mode==Game.Mode.DEVELOP?6:game.mode==Game.Mode.PAUSE?5:game.mode==Game.Mode.MENU?(hasCheckpoint?6:5):game.mode==Game.Mode.SHOP?6:game.mode==Game.Mode.ENDING||game.mode==Game.Mode.EVENT?2:game.mode==Game.Mode.SETTINGS?7:game.mode==Game.Mode.RELIC?4:game.mode==Game.Mode.DEAD||game.mode==Game.Mode.VICTORY?2:3;int delta=game.mode==Game.Mode.SKILLS?3*x+y:game.mode==Game.Mode.CLASSES||game.mode==Game.Mode.REPLACE||game.mode==Game.Mode.DEVELOP?x+3*y:game.mode==Game.Mode.RELIC||game.mode==Game.Mode.SHOP?x+y:y+x;selection=(selection+delta+n)%n;}
+    private void nav(int x,int y){if(game.mode==Game.Mode.PROFILE){if(x!=0)profileTab=Math.floorMod(profileTab+x,5);if(y!=0&&profileTab==3)lorePage=Math.max(0,Math.min(6,lorePage+y));return;}if(game.mode==Game.Mode.TUTORIAL||game.mode==Game.Mode.STATS||game.mode==Game.Mode.STORY)return;if(game.mode==Game.Mode.REPLACE&&game.forcedReplaceSlot>=0){selection=game.forcedReplaceSlot;return;}int n=game.mode==Game.Mode.SKILLS?skillCols()*3:game.mode==Game.Mode.CLASSES||game.mode==Game.Mode.REPLACE||game.mode==Game.Mode.DEVELOP?6:game.mode==Game.Mode.PAUSE?5:game.mode==Game.Mode.MENU?(hasCheckpoint?6:5):game.mode==Game.Mode.SHOP?6:game.mode==Game.Mode.ENDING||game.mode==Game.Mode.EVENT?2:game.mode==Game.Mode.SETTINGS?7:game.mode==Game.Mode.RELIC?4:game.mode==Game.Mode.DEAD||game.mode==Game.Mode.VICTORY?2:3;int delta=game.mode==Game.Mode.SKILLS?3*x+y:game.mode==Game.Mode.CLASSES||game.mode==Game.Mode.REPLACE||game.mode==Game.Mode.DEVELOP?x+3*y:game.mode==Game.Mode.RELIC||game.mode==Game.Mode.SHOP?x+y:y+x;selection=(selection+delta+n)%n;}
     private void confirm(){
         switch(game.mode){
             case MENU:if(selection==0){game.mode=Game.Mode.CLASSES;selection=0;}else if(hasCheckpoint&&selection==1)resumeSaved();else if(selection==(hasCheckpoint?2:1)){tutorialFromStart=false;tutorialPage=0;game.mode=Game.Mode.TUTORIAL;}else if(selection==(hasCheckpoint?3:2))host.checkUpdates(true);else if(selection==(hasCheckpoint?4:3))openSettings(Game.Mode.MENU);else openProfile();break;
@@ -695,7 +703,7 @@ final class GameView extends View {
             case RELIC:case SHOP:if(selection==3)back();else if(game.mode==Game.Mode.SHOP&&selection==4){game.shopHeal();break;}else if(game.mode==Game.Mode.SHOP&&selection==5){game.shopReroll();break;}else game.chooseRelic(selection);selection=game.mode==Game.Mode.REPLACE&&game.forcedReplaceSlot>=0?game.forcedReplaceSlot:0;break;
             case REPLACE:game.replaceRelic(selection);selection=0;break;
             case DEVELOP:game.spendStat(Game.Stat.values()[Math.max(0,Math.min(selection,5))]);break;
-            case SKILLS:game.learn(selection);break;
+            case SKILLS:game.learn(skillBase()+selection);break;
             case PAUSE:if(selection==0)pause();else if(selection==1)stats();else if(selection==2)openSettings(Game.Mode.PAUSE);else if(selection==3)saveAndExit();else host.confirmAbandon(this::abandonRun);break;
             case STATS:back();break;
             case DEAD:case VICTORY:game.mode=selection==0?Game.Mode.CLASSES:Game.Mode.MENU;selection=0;break;
@@ -710,7 +718,7 @@ final class GameView extends View {
             case KeyEvent.KEYCODE_BUTTON_X:controller=true;if(game.mode==Game.Mode.PLAY)stats();return true;
             case KeyEvent.KEYCODE_BUTTON_L1:controller=true;if(game.mode==Game.Mode.CLASSES)nextRunMode();else if(game.mode==Game.Mode.SKILLS)game.chooseSpecialization(Game.Specialization.POWER);else if(game.mode==Game.Mode.PROFILE)profileTab=Math.floorMod(profileTab-1,5);return true;
             case KeyEvent.KEYCODE_BUTTON_R1:controller=true;if(game.mode==Game.Mode.PLAY)cast=true;else if(game.mode==Game.Mode.SKILLS)game.chooseSpecialization(Game.Specialization.TEMPO);else if(game.mode==Game.Mode.PROFILE)profileTab=Math.floorMod(profileTab+1,5);return true;
-            case KeyEvent.KEYCODE_BUTTON_Y:controller=true;if(game.mode==Game.Mode.CLASSES)nextDifficulty();else if(game.mode==Game.Mode.PLAY)openDevelopment();else if(game.mode==Game.Mode.DEVELOP){game.mode=Game.Mode.SKILLS;selection=0;}else if(game.mode==Game.Mode.SKILLS){game.mode=Game.Mode.DEVELOP;selection=0;}return true;
+            case KeyEvent.KEYCODE_BUTTON_Y:controller=true;if(game.mode==Game.Mode.CLASSES)nextDifficulty();else if(game.mode==Game.Mode.PLAY)openDevelopment();else if(game.mode==Game.Mode.DEVELOP)openSkillTree(1);else if(game.mode==Game.Mode.SKILLS){if(skillTab==1)openSkillTree(0);else{game.mode=Game.Mode.DEVELOP;selection=0;}}return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:if(game.mode!=Game.Mode.PLAY)nav(-1,0);else gmx=-1;return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT:if(game.mode!=Game.Mode.PLAY)nav(1,0);else gmx=1;return true;
             case KeyEvent.KEYCODE_DPAD_UP:if(game.mode!=Game.Mode.PLAY)nav(0,-1);else gmy=-1;return true;

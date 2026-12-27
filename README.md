@@ -1,6 +1,6 @@
 # Cinder Depths
 
-Oryginalny, natywny dungeon crawler roguelike na Androida. Wersja **1.0.0-alpha**.
+Oryginalny, natywny dungeon crawler roguelike na Androida. Wersja **1.1.0-alpha**.
 
 ## Uruchomienie
 1. Otwórz Android Studio → **Get from VCS** → `https://github.com/Wojtekadamski/CinderDepths.git`.
@@ -25,7 +25,7 @@ Pięć proceduralnych pięter (Krypta, Kryształy, Żar, Rojowisko, Wyrocznia), 
 Na ekranie tworzenia postaci wybierz Klasyk (5 pięter i finał) lub Bez końca (brak finałowego piętra, generacja kolejnych cykli pięciu biomów i ich bossów aż do śmierci, rosnące HP wrogów i tempo bossów). Liczba pokoi na piętrze pozostaje ograniczona do 15, żeby nie przeciążać urządzenia. Rekordy trybów są osobne. Każdy unikat bossa może być wyposażony tylko raz; po kolejnej pętli możesz ponownie zdobyć wcześniej porzucony unikat.
 
 ## Rozwój postaci
-EXP za zabicia: zależy od typu wroga, piętra i trudności (Normalny ×1, Trudny ×1,18, Koszmar ×1,38). Rosnące progi poziomów. Każdy awans przyznaje jeden wspólny punkt rozwoju do wydania na HP, obrażenia, ruch, tempo, blok albo krytyk, lub w drzewku trzech gałęzi (przetrwanie, siła ognia oraz unikalna gałąź klasy). Dziewięć węzłów na klasę; kolejne poziomy gałęzi wymagają poprzedniego węzła. Niewydane punkty można wykorzystać później. Statystyki i umiejętności trwają tylko w aktualnej wyprawie. Oprawa: własne oryginalne grafiki pixel art, efekty i muzyka syntezowane w kodzie; bez zewnętrznych sampli. Gra nie wymaga internetu poza okresowym sprawdzaniem nowych publicznych wydań GitHuba. Kliknij Sprawdź aktualizacje w menu, aby przejść do nowszego podpisanego APK; Android sam potwierdza instalację.
+EXP za zabicia: zależy od typu wroga, piętra i trudności (Normalny ×1, Trudny ×1,18, Koszmar ×1,38). Rosnące progi poziomów. Każdy awans przyznaje jeden wspólny punkt rozwoju do wydania na HP, obrażenia, ruch, tempo, blok albo krytyk, lub w drzewku pięciu gałęzi (przetrwanie, siła ognia oraz trzy unikalne ścieżki klasy). Piętnaście węzłów na klasę; kolejne poziomy gałęzi wymagają poprzedniego węzła. Niewydane punkty można wykorzystać później. Statystyki i umiejętności trwają tylko w aktualnej wyprawie. Oprawa: własne oryginalne grafiki pixel art, efekty i muzyka syntezowane w kodzie; bez zewnętrznych sampli. Gra nie wymaga internetu poza okresowym sprawdzaniem nowych publicznych wydań GitHuba. Kliknij Sprawdź aktualizacje w menu, aby przejść do nowszego podpisanego APK; Android sam potwierdza instalację.
 
 ## Aktywne zdolności i synergie (0.7.0)
 MOC / RB uruchamia zdolność klasy tylko w aktywnej walce. Czas odnowienia nie resetuje się przy przejściu między pokojami. Efekty czasowe kończą się po walce; wszystkie obrażenia szanują mury.
@@ -68,6 +68,19 @@ Zapis v4 przechowuje identyfikator wyprawy, statystyki per typ wroga, odkryte kr
 - Osobne ustawienia muzyki (włącz/wyłącz, cztery poziomy głośności) i efektów, pauza dźwięku przy przejściu aplikacji w tło lub pauzie. Dźwięk respektuje Audio Focus Androida.
 - Buforowane, proceduralne posadzki z ornamentami biomów, statyczne i ruchome drobiny światła, animacja postaci i wrogów, liczby obrażeń, subtelne wstrząsy. Opcja „Ogranicz ruch” wyłącza wstrząsy, dynamiczne drobiny i zmniejsza błyski. Ostrzeżenia mechanik pozostają czytelne.
 - Sceny „Ostatnia Iskra” można wyłączyć w ustawieniach; finał klasycznej wyprawy zawsze wymaga decyzji. Oba zakończenia są zapamiętywane w Profil → Kronika → Epilogi. Wyzwanie dzienne pozostaje rozgrywką ze wspólnymi regułami bez wyboru fabularnego. Profile v1 migrują do v2, zapis wyprawy pozostaje zgodny z v1–v4.
+
+## Rozbudowane talenty klasowe (1.1.0 alpha)
+Każda klasa posiada teraz 15 talentów: sześć wspólnych (podstawy) oraz dziewięć unikalnych (trzy ścieżki klasowe po trzy poziomy). Dotychczasowe dziewięć talentów pozostaje bez zmian. Nowe ścieżki odblokowują kolejne poziomy talentu na LVL 3, 5 i 7; każdy kosztuje jeden punkt rozwoju i wymaga poprzedniego talentu w ścieżce. Wybór pozostaje trwały do końca wyprawy. W oknie Rozwój można swobodnie przełączać statystyki, podstawy i klasę; kontroler Y zmienia zakładki, A odblokowuje wskazany talent. Zakładki pokazują warunki poziomu, poprzedniego talentu i dostępnych punktów.
+
+Nowe ścieżki klasowe:
+- **Zwiadowca:** Łowca (daleki strzał, krytyki, przebicie), Zasadzka (krótszy CD, kontratak po uniku, dłuższy przeskok).
+- **Wojownik:** Awangarda (promień i obrażenia ciosu tarczą, CD), Twierdza (HP, riposta po bloku, skrócenie CD).
+- **Berserker:** Furia (czas i tempo aktywnego szału, CD), Krwawy pakt (HP/blok, CD po otrzymaniu obrażeń, podleczenie przy niskim HP).
+- **Mag:** Runy (dłuższy i mocniejszy promień, CD), Mroźny mistrz (dłuższe spowolnienie, premia przeciw spowolnionym, przebicie).
+- **Paladyn:** Sanktuarium (większy zasięg, dłuższa osłona, CD), Przysięga (obrażenia, premia przy tarczy, fala po pochłonięciu ciosu).
+- **Bard:** Wirtuoz (dłuższy hymn, większe tempo, CD), Harmonia (HP i tempo, CD po zabójstwie, leczenie po oczyszczeniu pokoi).
+
+Ekran STAT pokazuje aktualny opis aktywnej zdolności z uwzględnieniem wybranych talentów i specjalizacji. Limity bloku, krytyka, tempa oraz pojemności artefaktów pozostają. Zapis v5 przechowuje wszystkie 15 talentów; poprzednie zapisy v1–v4 zachowują punkty, odblokowania i dotychczasowe statystyki.
 
 ## Zapis lokalny i przygotowanie chmury
 Od 0.6.0 stan wyprawy jest zapisywany po osiągnięciu bezpiecznego pokoju (w pamięci prywatnej aplikacji). Z pauzy można wybrać Zapisz i wyjdź po oczyszczeniu pokoju; Kontynuuj w menu odtwarza wszystkie artefakty, statystyki, poziom, deterministyczny układ lochu i stan generatora. Zamknięcie w trakcie walki wraca do ostatniego bezpiecznego punktu; śmierć lub porzucenie usuwa zapis. Format wersjonowany z CRC32 i walidacją, przenośny między JVM/Android. Wspólny silnik przeniesiony do modułu :core.

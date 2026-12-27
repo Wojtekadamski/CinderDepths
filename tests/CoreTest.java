@@ -272,6 +272,50 @@ public final class CoreTest{
             java.io.ByteArrayOutputStream priorProfile=new java.io.ByteArrayOutputStream();priorProfile.write(updated,0,68);priorProfile.write(updated,69,updated.length-69-8);byte[] plain=priorProfile.toByteArray();plain[7]=1;java.util.zip.CRC32 c0=new java.util.zip.CRC32();c0.update(plain);priorProfile.reset();priorProfile.write(plain);new java.io.DataOutputStream(priorProfile).writeLong(c0.getValue());
             ok(MetaProfile.decode(priorProfile.toByteArray()).endingMask==0&&MetaProfile.decode(priorProfile.toByteArray()).classicWins==2,"profile v1 migration");
         }catch(java.io.IOException e){throw new AssertionError(e);}
+        // Each class now has 3 independent class branches and 2 general branches.
+        for(Game.Hero h:Game.Hero.values()){
+            g.start(h,"Talents",101);g.level=2;g.points=1;
+            ok(!g.canLearn(9)&&Game.requiredSkillLevel(9)==3&&Game.requiredSkillLevel(10)==5&&Game.requiredSkillLevel(11)==7,"level gates "+h);
+            g.level=3;g.points=2;ok(g.learn(9)&&!g.canLearn(10),"early first tier "+h);
+            g.level=7;g.points=5;ok(!g.canLearn(11)&&!g.canLearn(13),"prerequisite gates "+h);
+            for(int i=10;i<15;i++)ok(g.learn(i),"learn class path "+h+" "+i);
+            ok(g.learnedSkills()==6&&g.points==0&&!g.learn(14),"one point each no duplicate "+h);
+            ok(g.abilityCooldown()<g.ability().cooldown&&g.guard<=.6f&&g.crit<=.85f&&g.rate<=12,"balanced stats "+h);
+            g.current.cleared=false;g.x=100;g.y=200;g.aimX=1;g.aimY=0;
+            Game.Enemy enemy=new Game.Enemy(2,h==Game.Hero.MAGE?480:170,200,1000,15,99);g.enemies.add(enemy);
+            float staticDamage=g.attackDamage();float staticRate=g.attackRate();
+            switch(h){
+                case SCOUT:
+                    Game.Enemy distant=new Game.Enemy(2,370,200,100,15,99);
+                    ok(Math.abs(g.targetDamage(distant,100,true)-118)<.01f&&g.targetDamage(enemy,100,true)==100&&g.targetDamage(distant,100,false)==100,"scout distance condition");
+                    ok(g.castAbility()&&Math.abs(g.x-225)<.02f&&g.invuln>.87f,"shadow upgrade");
+                    g.step(.016f,0,0,0,0,true);ok(g.classBuffTime==2&&g.attackDamage()>staticDamage,"scout counter after dodge");break;
+                case WARRIOR:
+                    ok(g.castAbility()&&g.blastRadius==115&&Math.abs((1000-enemy.hp)-g.damage*2.2f*1.25f)<.05f,"warrior bash upgrade");
+                    g.invuln=0;g.guard=1;g.abilityCd=5;int warriorHp=g.hp;float targetHp=enemy.hp;g.hurt();ok(g.hp==warriorHp&&enemy.hp<targetHp&&g.abilityCd==3.5f,"warrior guard ripple and cooldown");break;
+                case BERSERKER:
+                    ok(g.castAbility()&&g.abilityTime==5.5f&&Math.abs(g.attackRate()/staticRate-1.30f)<.01f,"berserker fury");
+                    g.invuln=0;g.guard=0;g.abilityCd=5;g.hurt();ok(g.abilityCd==3.5f,"berserker hurt cooldown");
+                    g.hp=g.maxHp/2;int low=g.hp;g.enemies.clear();g.step(.016f,0,0,0,0,false);ok(g.hp>=low+1&&g.hp<=g.maxHp,"berserker low-health room reward");break;
+                case MAGE:
+                    ok(g.slow&&g.pierce==3&&g.slowDuration()==2.3f,"mage ice passive");
+                    enemy.slow=1;ok(Math.abs(g.targetDamage(enemy,100,true)-115)<.01f,"mage damage against chilled");
+                    ok(g.castAbility()&&enemy.hp<1000&&g.friendlyRays.size()==1,"extended mage beam");break;
+                case PALADIN:
+                    ok(Math.abs(g.attackDamage()-g.damage*1.18f)<.01f,"paladin shield damage");
+                    ok(g.castAbility()&&g.blastRadius==135&&g.invuln>=1.875f,"paladin sanctuary upgrade");
+                    g.invuln=0;int paladinHp=g.hp;float enemyHp=enemy.hp;g.hurt();ok(g.hp==paladinHp&&!g.shield&&enemy.hp<enemyHp&&g.blastRadius==80,"paladin shield burst");break;
+                case BARD:
+                    ok(g.castAbility()&&g.abilityTime==5.5f&&Math.abs(g.attackRate()/staticRate-1.55f)<.01f,"bard hymn upgrade");
+                    g.abilityCd=5;enemy.hp=0;g.hp=g.maxHp-3;g.roomsCleared=2;int bardHp=g.hp;g.step(.016f,0,0,0,0,false);ok(g.abilityCd<4.6f&&g.hp>=bardHp+1,"bard encore and harmony");break;
+            }
+        }
+        try{
+            g.start(Game.Hero.WARRIOR,"AllTalents",505);g.level=16;g.points=15;
+            for(int i=0;i<Game.SKILL_COUNT;i++)ok(g.learn(i),"learn all talents");
+            byte[] newSave=RunSave.encode(g);Game loaded=RunSave.decode(newSave);
+            ok(loaded.learnedSkills()==15&&loaded.points==0&&Arrays.equals(loaded.skillUnlocked,g.skillUnlocked)&&loaded.maxHp==g.maxHp,"15-bit talent save and stats");
+        }catch(java.io.IOException e){throw new AssertionError(e);}
         try{
             g.start(Game.Hero.MAGE,"Save",12345,Game.Difficulty.HARD,Game.RunMode.ENDLESS);g.floor=12;g.generate();g.enter(g.rooms.get(0),-1);
             g.gainXp(600);g.spendStat(Game.Stat.DAMAGE);g.learn(6);g.apply(Game.Relic.SPEAR);g.apply(Game.Relic.GOLEM_CORE);g.x=150;g.y=200;g.coins=18;g.score=1515;g.kills=24;g.hp=3;g.attackCount=13;g.mode=Game.Mode.SKILLS;ok(g.chooseSpecialization(Game.Specialization.POWER),"power specialization at level three");g.abilityCd=5.5f;g.mode=Game.Mode.PLAY;
@@ -291,6 +335,8 @@ public final class CoreTest{
             header3.skipNBytes(27);header3.readUTF();header3.skipNBytes(82);int off3=save.length-raw3.available();
             java.io.ByteArrayOutputStream old3=new java.io.ByteArrayOutputStream();old3.write(save,0,off3);old3.write(save,off3+70,save.length-off3-70-8);
             byte[] bytes3=old3.toByteArray();bytes3[7]=3;java.util.zip.CRC32 crc3=new java.util.zip.CRC32();crc3.update(bytes3);old3.reset();old3.write(bytes3);new java.io.DataOutputStream(old3).writeLong(crc3.getValue());
+            byte[] v4=save.clone();v4[7]=4;java.util.zip.CRC32 c4=new java.util.zip.CRC32();c4.update(v4,0,v4.length-8);java.nio.ByteBuffer.wrap(v4,v4.length-8,8).putLong(c4.getValue());
+            Game legacy4=RunSave.decode(v4);ok(legacy4.skillUnlocked[6]&&legacy4.skillUnlocked.length==15&&legacy4.learnedSkills()==1,"old v4 talent migration");
             Game legacy3=RunSave.decode(old3.toByteArray());ok(legacy3.floor==g.floor&&legacy3.runId==g.runSeed&&legacy3.specialization==g.specialization&&legacy3.rooms.size()==g.rooms.size(),"v3 checkpoints migrate");
             CloudMerge.Snapshot local=new CloudMerge.Snapshot(0,2000,100,save),emptyRemote=new CloudMerge.Snapshot(0,0,0,null);
             ok(CloudMerge.plan(local,emptyRemote,null).choice==CloudMerge.Choice.UPLOAD_LOCAL,"first sync empty remote");
