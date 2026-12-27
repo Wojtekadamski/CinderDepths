@@ -1,0 +1,42 @@
+package pl.cinderdepths.game;
+
+import java.util.*;
+
+public final class CoreTest{
+    static int checks;
+    static void ok(boolean b,String label){if(!b)throw new AssertionError(label);checks++;}
+    public static void main(String[] args){
+        for(int seed=0;seed<500;seed++){
+            Game g=new Game();g.start(Game.Hero.values()[seed%6],"Test",seed);
+            for(int f=1;f<=3;f++){
+                ok(g.rooms.size()==7+2*f,"room count");
+                Set<Game.Room> visited=new HashSet<>();ArrayDeque<Game.Room> q=new ArrayDeque<>();q.add(g.rooms.get(0));visited.add(g.rooms.get(0));
+                while(!q.isEmpty()){Game.Room r=q.remove();for(int d=0;d<4;d++)if(r.exits[d]!=null){ok(r.exits[d].exits[(d+2)%4]==r,"bidirectional");if(visited.add(r.exits[d]))q.add(r.exits[d]);}}
+                ok(visited.size()==g.rooms.size(),"connected");
+                ok(g.rooms.stream().filter(r->r.type==Game.RoomType.BOSS).count()==1,"boss");
+                ok(g.rooms.stream().filter(r->r.type==Game.RoomType.TREASURE).count()==1,"treasure");
+                ok(g.rooms.stream().filter(r->r.type==Game.RoomType.SHOP).count()==1,"shop");
+                Game.Room boss=g.rooms.stream().filter(r->r.type==Game.RoomType.BOSS).findFirst().orElseThrow();
+                g.enter(boss,2);ok(g.enemies.size()==1&&g.enemies.get(0).type==f+2,"boss type");
+                g.enemies.get(0).hp=0;g.step(.016f,0,0,0,0,false);ok(boss.cleared,"boss clear");
+                g.interact();ok(f==3?g.mode==Game.Mode.VICTORY:g.floor==f+1,"next floor/victory");
+            }
+        }
+        Game g=new Game();g.start(Game.Hero.MAGE,"Test",5);ok(g.pierce==2,"mage passive");
+        float dmg=g.damage,rate=g.rate;int max=g.maxHp;g.apply(Game.Relic.EMBER);ok(g.damage==dmg+7,"damage");g.apply(Game.Relic.FROST);ok(g.slow&&g.rate>rate,"frost");g.apply(Game.Relic.SEED);ok(g.maxHp==max+2&&g.hp==g.maxHp,"HP");g.apply(Game.Relic.LANCE);ok(g.pierce==3,"pierce");g.apply(Game.Relic.SPLIT);ok(g.split==1,"split");g.apply(Game.Relic.BOOTS);ok(g.dashCooldown<3,"dash");
+        Game.Room tr=g.rooms.stream().filter(r->r.type==Game.RoomType.TREASURE).findFirst().orElseThrow();g.enter(tr,1);ok(g.mode==Game.Mode.RELIC,"treasure modal");g.chooseRelic(0);ok(tr.taken&&g.mode==Game.Mode.PLAY,"choose relic");int count=g.relics.values().stream().mapToInt(Integer::intValue).sum();g.chooseRelic(0);ok(g.relics.values().stream().mapToInt(Integer::intValue).sum()==count,"no duplicate");
+        Game.Room shop=g.rooms.stream().filter(r->r.type==Game.RoomType.SHOP).findFirst().orElseThrow();g.enter(shop,1);g.interact();g.coins=5;g.chooseRelic(0);ok(!shop.taken&&g.coins==5,"cannot afford");g.coins=6;g.chooseRelic(1);ok(shop.taken&&g.coins==0,"purchase");
+        g.start(Game.Hero.PALADIN,"P",8);int hp=g.hp;g.hurt();ok(g.hp==hp&&!g.shield,"shield");for(int i=0;i<800;i++)g.step(.016f,0,0,0,0,false);ok(g.shield,"shield recharge");
+        g.start(Game.Hero.BERSERKER,"B",9);g.hp=g.maxHp/2;ok(g.attackDamage()>g.damage&&g.attackRate()>g.rate,"rage");
+        g.start(Game.Hero.BARD,"B",10);g.bardTime=5;ok(g.attackRate()>g.rate,"bard");
+        g.start(Game.Hero.SCOUT,"S",11);ok(g.dashCooldown<3,"scout");g.step(.016f,1,0,0,0,true);ok(g.dashCd>0&&g.invuln>0,"dash");
+        g.start(Game.Hero.WARRIOR,"W",12);ok(g.guard>.1&&g.maxHp>5,"warrior");
+        Game.Room fight=g.rooms.stream().filter(r->r.type==Game.RoomType.FIGHT).findFirst().orElseThrow();g.enter(fight,1);int ec=g.enemies.size();for(int i=0;i<ec;i++)g.enemies.get(i).hp=0;g.step(.016f,0,0,0,0,false);ok(fight.cleared&&g.kills==ec,"combat clear");g.hp=0;g.step(.016f,0,0,0,0,false);ok(g.mode==Game.Mode.DEAD,"permadeath");
+        g.start(Game.Hero.SCOUT,"S",99);Game.Room start=g.current;int d=0;while(start.exits[d]==null)d++;g.roomLock=0;g.x=d==1?Game.W-14:d==3?14:Game.W/2;g.y=d==0?14:d==2?Game.H-14:Game.H/2;g.step(.05f,Game.DX[d],Game.DY[d],0,0,false);ok(g.current==start.exits[d],"door transition");
+        // Fire and hostile projectile collision under actual simulation.
+        Game.Room room=g.current;g.enemies.clear();room.cleared=false;g.x=100;g.y=200;g.enemies.add(new Game.Enemy(2,220,200,12,16,99));g.fireCd=0;
+        for(int i=0;i<45;i++)g.step(.016f,0,0,1,0,false);
+        ok(g.enemies.isEmpty()&&room.cleared,"shot hits enemy");
+        System.out.println("PASS: "+checks+" assertions in 500 generated 3-floor runs and combat/class/relic checks");
+    }
+}

@@ -9,6 +9,28 @@ android {
         versionCode 1
         versionName '0.1.0-alpha'
     }
-    buildTypes { release { minifyEnabled false } }
+    signingConfigs {
+        if (System.getenv('CINDER_KEYSTORE_PATH') && System.getenv('CINDER_RELEASE_PASSWORD')) {
+            release {
+                storeFile file(System.getenv('CINDER_KEYSTORE_PATH'))
+                storeType 'PKCS12'
+                storePassword System.getenv('CINDER_RELEASE_PASSWORD')
+                keyAlias 'cinder-release'
+                keyPassword System.getenv('CINDER_RELEASE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+            resValue 'string', 'launcher_name', 'Cinder Depths Dev'
+        }
+        release {
+            minifyEnabled false
+            resValue 'string', 'launcher_name', 'Cinder Depths'
+            if (signingConfigs.findByName('release') != null) signingConfig signingConfigs.release
+        }
+    }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

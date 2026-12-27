@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p smoke-results
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb logcat -c
+adb shell am start -W -n pl.cinderdepths.game.debug/pl.cinderdepths.game.MainActivity
+sleep 3
+adb exec-out screencap -p > smoke-results/01-menu.png
+# Fixed coordinate transform from the screenshot resolution to the canvas.
+python3 - <<'PY'
+import struct,subprocess,time
+s=open('smoke-results/01-menu.png','rb').read(24)
+w,h=struct.unpack('>II',s[16:24])
+assert w>h,(w,h)
+scale=min(w/1000,h/600);ox=(w-1000*scale)/2;oy=(h-600*scale)/2
+def tap(x,y):
+ subprocess.run(['adb','shell','input','tap',str(round(x*scale+ox)),str(round(y*scale+oy))],check=True)
+ time.sleep(1)
+def shot(name):
+ with open('smoke-results/'+name+'.png','wb') as f:subprocess.run(['adb','exec-out','screencap','-p'],stdout=f,check=True)
+tap(500,370);shot('02-classes');tap(840,550);shot('03-dungeon')
+tap(940,34);shot('04-pause')
+PY
+adb shell pidof pl.cinderdepths.game.debug
+if adb logcat -d -s AndroidRuntime:E | grep -q 'FATAL EXCEPTION'; then adb logcat -d -s AndroidRuntime:E; exit 1; fi
