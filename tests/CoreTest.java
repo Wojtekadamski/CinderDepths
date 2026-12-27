@@ -7,8 +7,8 @@ public final class CoreTest{
     public static void main(String[] args){
         for(int seed=0;seed<500;seed++){
             Game g=new Game();g.start(Game.Hero.values()[seed%6],"Test",seed,Game.Difficulty.values()[seed%3]);
-            for(int f=1;f<=3;f++){
-                ok(g.rooms.size()==7+2*f,"room count");
+            for(int f=1;f<=Game.FLOORS;f++){
+                ok(g.rooms.size()==Game.roomCount(f),"room count");
                 Set<Game.Room> visited=new HashSet<>();ArrayDeque<Game.Room> q=new ArrayDeque<>();q.add(g.rooms.get(0));visited.add(g.rooms.get(0));
                 while(!q.isEmpty()){Game.Room r=q.remove();for(int d=0;d<4;d++)if(r.exits[d]!=null){ok(r.exits[d].exits[(d+2)%4]==r,"bidirectional");if(visited.add(r.exits[d]))q.add(r.exits[d]);}
                     if(r.type==Game.RoomType.FIGHT||r.type==Game.RoomType.BOSS){
@@ -24,11 +24,11 @@ public final class CoreTest{
                 ok(g.rooms.stream().filter(r->r.type==Game.RoomType.TREASURE).count()==1,"treasure");
                 ok(g.rooms.stream().filter(r->r.type==Game.RoomType.SHOP).count()==1,"shop");
                 Game.Room boss=g.rooms.stream().filter(r->r.type==Game.RoomType.BOSS).findFirst().orElseThrow();
-                g.enter(boss,2);ok(g.enemies.size()==1&&g.enemies.get(0).type==f+2,"boss type");
-                g.enemies.get(0).hp=0;g.step(.016f,0,0,0,0,false);ok(boss.cleared&&g.mode==Game.Mode.RELIC&&boss.offers.length==3,"boss drops artifact");
+                g.enter(boss,2);ok(g.enemies.size()==1&&g.enemies.get(0).type==Game.FIRST_BOSS+f-1,"boss type");
+                g.enemies.get(0).hp=0;g.step(.016f,0,0,0,0,false);ok(boss.cleared&&g.mode==Game.Mode.RELIC&&boss.offers.length==3&&boss.offers[2].isWeapon(),"boss drops artifact");
                 g.chooseRelic(0);ok(boss.taken&&g.inventory.size()==f,"boss loot");
                 if(g.mode==Game.Mode.DEVELOP){ok(g.points>0,"boss level point");g.mode=Game.Mode.PLAY;}
-                g.interact();ok(f==3?g.mode==Game.Mode.VICTORY:g.floor==f+1,"next floor/victory");
+                g.interact();ok(f==Game.FLOORS?g.mode==Game.Mode.VICTORY:g.floor==f+1,"next floor/victory");
             }
         }
         Game g=new Game();g.start(Game.Hero.MAGE,"Test",5);ok(g.pierce==2,"mage passive");
@@ -86,6 +86,20 @@ public final class CoreTest{
         ok(g.autoTarget()==null,"wall blocks auto target");g.enemies.add(visible);ok(g.autoTarget()==visible,"visible enemy prioritized");
         g.current.obstacles.clear();g.current.obstacles.add(new Game.Obstacle(155,160,50,90,Game.ObstacleType.PIT));ok(g.autoTarget()==hidden,"pit permits target");
         g.autoAttack=false;ok(g.autoTarget()==null,"disabled preference");
-        System.out.println("PASS: "+checks+" assertions in 500 generated 3-floor runs, obstacles, difficulty, class, artifact capacity and combat checks");
+        // Transformation artifacts: distinct combat and explicit single-weapon replacement.
+        g.start(Game.Hero.WARRIOR,"Blade",20);g.apply(Game.Relic.BLADE);ok(g.weapon==Game.Weapon.BLADE&&g.attackDamage()>g.damage&&g.attackRate()<g.rate,"blade modifiers");
+        g.x=200;g.y=200;g.enemies.add(new Game.Enemy(0,250,200,100,15,99));g.enemies.add(new Game.Enemy(0,150,200,100,15,99));g.swing(1,0);
+        ok(g.enemies.get(0).hp<100&&g.enemies.get(1).hp==100&&g.shots.isEmpty(),"directional melee only");
+        g.enemies.get(0).hp=100;g.current.obstacles.add(new Game.Obstacle(222,170,10,60,Game.ObstacleType.WALL));g.swing(1,0);ok(g.enemies.get(0).hp==100,"wall blocks sword");
+        Game.Room weaponRoom=g.rooms.stream().filter(r->r.type==Game.RoomType.TREASURE).findFirst().orElseThrow();g.enter(weaponRoom,1);weaponRoom.offers[0]=Game.Relic.SPEAR;g.chooseRelic(0);
+        ok(g.mode==Game.Mode.REPLACE&&g.forcedReplaceSlot==0&&g.inventory.size()==1,"existing weapon must be replaced even with slots free");
+        g.replaceRelic(0);ok(g.weapon==Game.Weapon.SPEAR&&g.inventory.size()==1&&g.pierce==2,"replace blade with piercing spear");g.fire(1,0,0);ok(g.shots.get(0).spear&&g.shots.get(0).pierce==2,"spear projectile");
+        g.start(Game.Hero.WARRIOR,"Blast",21);g.apply(Game.Relic.BLAST);ok(g.weapon==Game.Weapon.BLAST&&g.attackRate()<g.rate,"blast modifiers");
+        g.x=100;g.y=100;g.enemies.add(new Game.Enemy(0,140,100,100,15,99));g.enemies.add(new Game.Enemy(0,140,135,100,15,99));g.enemies.add(new Game.Enemy(0,250,250,100,15,99));
+        g.explode(130,100,14);ok(g.enemies.get(0).hp<100&&g.enemies.get(1).hp<100&&g.enemies.get(2).hp==100,"blast area damage");
+        g.enemies.get(0).hp=100;g.current.obstacles.add(new Game.Obstacle(133,75,5,50,Game.ObstacleType.WALL));g.explode(120,100,14);ok(g.enemies.get(0).hp==100,"blast cannot go through wall");
+        g.fire(1,0,0);ok(g.shots.get(0).explosive,"explosive projectile");g.apply(Game.Relic.BLADE);ok(g.weapon==Game.Weapon.BLAST&&g.inventory.size()==1,"no simultaneous weapon modes");
+        boolean[] seen=new boolean[Game.FIRST_BOSS];for(int seed=0;seed<100;seed++){g.start(Game.Hero.WARRIOR,"Enemies",seed);g.floor=Game.FLOORS;g.generate();for(Game.Room rr:g.rooms)if(rr.type==Game.RoomType.FIGHT){g.mode=Game.Mode.PLAY;g.enter(rr,2);for(Game.Enemy e:g.enemies){ok(!Game.isBoss(e.type),"regular enemies not bosses");seen[e.type]=true;}}}for(boolean present:seen)ok(present,"all six enemy types generated");
+        System.out.println("PASS: "+checks+" assertions in 500 generated 5-floor runs, obstacles, difficulty, class, artifact capacity and combat checks");
     }
 }

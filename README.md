@@ -1,6 +1,6 @@
 # Cinder Depths
 
-Oryginalny, natywny dungeon crawler roguelike na Androida. Wersja **0.3.1-alpha**.
+Oryginalny, natywny dungeon crawler roguelike na Androida. Wersja **0.4.0-alpha**.
 
 ## Uruchomienie
 1. Otwórz Android Studio → **Get from VCS** → `https://github.com/Wojtekadamski/CinderDepths.git`.
@@ -19,7 +19,7 @@ APK dostępne w [Releases](https://github.com/Wojtekadamski/CinderDepths/release
 ## Klasy i build
 Zwiadowca (szybszy unik, krytyki), wojownik (blok), berserker (szał przy niskim HP), mag (przebicie), paladyn (odnawialna tarcza), bard (wzmocnienie po zabójstwie). Różne statystyki startowe HP, obrażeń, szybkości, ataku, obrony i krytyka. Relikty zmieniają statystyki i pociski.
 
-Trzy proceduralne piętra, trzy podstawowe typy wrogów, trzech wzmocnionych bossów z trzema fazami, 12 artefaktów, sklep i permanentna śmierć. Trzy tryby trudności (Normalny, Trudny, Koszmar) zmieniają HP i szybkość wrogów oraz tempo ich ataku. Ściany zatrzymują postać i pociski, przepaści tylko postać (i wrogów). Otwarty korytarz środkiem pokoju pozwala dotrzeć do drzwi. Boss oferuje artefakt; maksymalnie sześć slotów, po zapełnieniu należy wskazać artefakt do wymiany lub zrezygnować. Samouczek przed pierwszą grą i w menu.
+Pięć proceduralnych pięter (Krypta, Kryształy, Żar, Rojowisko, Wyrocznia), sześć typów wrogów — m.in. szarżująca bestia, łucznik i szybka ćma — pięciu bossów z trzema fazami, 15 artefaktów, sklep i permanentna śmierć. Trzy tryby trudności (Normalny, Trudny, Koszmar) zmieniają HP i szybkość wrogów oraz tempo ich ataku. Ściany zatrzymują postać i pociski, przepaści tylko postać (i wrogów). Otwarty korytarz środkiem pokoju pozwala dotrzeć do drzwi. Boss oferuje artefakt; maksymalnie sześć slotów, po zapełnieniu należy wskazać artefakt do wymiany lub zrezygnować. Samouczek przed pierwszą grą i w menu. Trzy transformacje broni: Miecz Popiołu (zwarcie, +65% obrażeń i 30% wolniejszy atak), Widmowa Włócznia (szybki pocisk, +2 przebicia, -5% obrażeń i -10% tempa), Ładunek Żaru (wybuch przy trafieniu, 85% obrażeń bezpośrednich + 62% tych obrażeń obszarowo, -28% tempa). Mury osłaniają przed wybuchem i mieczem. Jedna transformacja na raz; nowa wymaga zamiany poprzedniej broni, nawet jeżeli są wolne sloty. Boss gwarantuje wybór transformacji jako jednej z trzech ofert.
 
 ## Rozwój postaci
 EXP za zabicia: zależy od typu wroga, piętra i trudności (Normalny ×1, Trudny ×1,18, Koszmar ×1,38). Rosnące progi poziomów. Każdy awans przyznaje jeden wspólny punkt rozwoju do wydania na HP, obrażenia, ruch, tempo, blok albo krytyk, lub w drzewku trzech gałęzi (przetrwanie, siła ognia oraz unikalna gałąź klasy). Dziewięć węzłów na klasę; kolejne poziomy gałęzi wymagają poprzedniego węzła. Niewydane punkty można wykorzystać później. Statystyki i umiejętności trwają tylko w aktualnej wyprawie. Oprawa: własne oryginalne grafiki pixel art, krótkie efekty dźwiękowe; bez muzyki i bez obcych zasobów. Gra nie wymaga internetu poza okresowym sprawdzaniem nowych publicznych wydań GitHuba. Kliknij Sprawdź aktualizacje w menu, aby przejść do nowszego podpisanego APK; Android sam potwierdza instalację.
