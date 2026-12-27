@@ -73,7 +73,7 @@ public final class Game {
     static float len(float x,float y){return (float)Math.sqrt(x*x+y*y);}
     public static float distance(float x,float y,float x2,float y2){return len(x-x2,y-y2);}
     public void start(Hero h,String name,long seed){
-        this.hero=h;this.name=name==null||name.trim().isEmpty()?h.name:name.trim().substring(0,Math.min(18,name.trim().length()));runSeed=seed;rng=new Random(seed);
+        this.hero=h;this.name=name==null||name.trim().isEmpty()?"Wędrowiec":name.trim().substring(0,Math.min(18,name.trim().length()));runSeed=seed;rng=new Random(seed);
         floor=1;coins=kills=score=roomsCleared=0;elapsed=0;relics.clear();hp=maxHp=h.hp;damage=h.damage;speed=h.speed;rate=h.rate;guard=h.guard;crit=h.crit;
         pierce=h==Hero.MAGE?2:0;split=leech=0;slow=false;dashCooldown=h==Hero.SCOUT?1.8f:3;dashCd=0;shield=h==Hero.PALADIN;shieldCd=0;bardTime=0;invuln=0;event=0;
         generate();enter(rooms.get(0),-1);mode=Mode.PLAY;

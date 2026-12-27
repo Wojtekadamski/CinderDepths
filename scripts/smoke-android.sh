@@ -3,6 +3,7 @@ set -euo pipefail
 mkdir -p smoke-results
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell am start -W -n pl.cinderdepths.game.debug/pl.cinderdepths.game.MainActivity
 sleep 3
 adb exec-out screencap -p > smoke-results/01-menu.png

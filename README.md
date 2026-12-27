@@ -1,6 +1,6 @@
 # Cinder Depths
 
-Oryginalny, natywny dungeon crawler roguelike na Androida. Wersja **0.1.0-alpha**.
+Oryginalny, natywny dungeon crawler roguelike na Androida. Wersja **0.1.1-alpha**.
 
 ## Uruchomienie
 1. Otwórz Android Studio → **Get from VCS** → `https://github.com/Wojtekadamski/CinderDepths.git`.
@@ -13,7 +13,7 @@ APK dostępne w [Releases](https://github.com/Wojtekadamski/CinderDepths/release
 ## Sterowanie
 - Poziomo, dwa wirtualne analogi: lewy ruch, prawy kierunek ataku. Unik osobno.
 - Kontroler Android: lewy analog ruch, prawy atak, A unik/wybór, B interakcja/powrót, X statystyki, Start pauza. D-pad i analog w menu.
-- W pokoju z odblokowanymi drzwiami przejdź przez kolorowe wyjście; po pokonaniu bossa wybierz Zejdź. Sklep kosztuje 6 monet.
+- W pokoju z odblokowanymi drzwiami przejdź przez kolorowe wyjście; po pokonaniu bossa dotknij portalu na środku pokoju albo wybierz Zejdź (B na kontrolerze). Sklep kosztuje 6 monet.
 - GameSir Cyclone 2 i Xiaomi Pad 8 Pro wymagają praktycznej próby fizycznego sterowania.
 
 ## Klasy i build

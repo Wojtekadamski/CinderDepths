@@ -64,7 +64,7 @@ public final class MainActivity extends Activity {
             final String next=candidate,tag=label,err=error;
             runOnUiThread(()->{
                 checking=false;if(isFinishing()||isDestroyed())return;
-                if(next!=null){new AlertDialog.Builder(this).setTitle("Nowa wersja Cinder Depths").setMessage(tag+" jest dostępna. Pobierz APK z GitHuba i zainstaluj jako aktualizację, bez odinstalowywania gry.").setPositiveButton("Pobierz",(d,w)->open(next)).setNegativeButton("Później",null).show();}
+                if(next!=null){view.suspend();new AlertDialog.Builder(this).setTitle("Nowa wersja Cinder Depths").setMessage(tag+" jest dostępna. Pobierz APK z GitHuba i zainstaluj jako aktualizację, bez odinstalowywania gry.").setPositiveButton("Pobierz",(d,w)->open(next)).setNegativeButton("Później",null).show();}
                 else if(manual){new AlertDialog.Builder(this).setTitle("Aktualizacje").setMessage(err==null?"Nie ma nowszego wydania APK.":err).setPositiveButton("OK",null).setNeutralButton("GitHub",(d,w)->open(REPO+"/releases")).show();}
             });
         });

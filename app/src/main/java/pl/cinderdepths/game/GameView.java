@@ -81,12 +81,12 @@ final class GameView extends View {
         button(c,335,342,330,55,"NOWA WYPRAWA",selection==0);
         button(c,335,410,330,49,"SPRAWDŹ AKTUALIZACJE",selection==1);
         button(c,335,471,330,49,"DŹWIĘK: "+(sound?"WŁ.":"WYŁ."),selection==2);
-        text(c,"Najlepszy wynik: "+best+"   •   0.1.0 α",500,558,15,MUTED,false,true);
+        text(c,"Najlepszy wynik: "+best+"   •   0.1.1 α",500,558,15,MUTED,false,true);
         text(c,"DOTYK  /  KONTROLER",22,576,13,TEAL,true,false);
     }
     private void classes(Canvas c){
         text(c,"STWÓRZ POSTAĆ",28,49,32,GOLD,true,false);
-        button(c,786,15,186,44,heroName.isEmpty()?"Imię: losowe":heroName,false);
+        button(c,786,15,186,44,heroName.isEmpty()?"Imię: Wędrowiec":heroName,false);
         for(int i=0;i<6;i++){
             int col=i%3,row=i/3;float x=24+col*325,y=76+row*218;Game.Hero h=Game.Hero.values()[i];
             box(c,x,y,308,204,i==selection?0xff352a3b:PANEL,i==selection?GOLD:EDGE);
@@ -130,7 +130,7 @@ final class GameView extends View {
         }
         for(int i=0;i<4;i++){float xx=L+(i%2==0?24:Game.W-24),yy=T+(i<2?24:Game.H-24);circle(c,xx,yy,15,0x334f343c);circle(c,xx,yy,5,0xffed8459);circle(c,xx,yy,2,GOLD);}
         if((game.current.type==Game.RoomType.TREASURE||game.current.type==Game.RoomType.SHOP)&&!game.current.taken){sprite(c,"chest",L+Game.W/2,T+Game.H/2,80);text(c,game.current.type==Game.RoomType.SHOP?"KUPIEC":"RELIKWIA",L+Game.W/2,T+Game.H/2+48,13,GOLD,true,true);}
-        if(game.current.type==Game.RoomType.BOSS&&game.current.cleared){circle(c,L+Game.W/2,T+Game.H/2,42,0x335ca88d);ring(c,L+Game.W/2,T+Game.H/2,34+(float)Math.sin(game.elapsed*4)*4,TEAL,3);sprite(c,"frost",L+Game.W/2,T+Game.H/2,52);}
+        if(game.current.type==Game.RoomType.BOSS&&game.current.cleared){circle(c,L+Game.W/2,T+Game.H/2,42,0x335ca88d);ring(c,L+Game.W/2,T+Game.H/2,34+(float)Math.sin(game.elapsed*4)*4,TEAL,3);sprite(c,"frost",L+Game.W/2,T+Game.H/2,52);box(c,L+Game.W/2-106,T+Game.H/2+47,212,37,0xff25363e,TEAL);text(c,game.floor==Game.FLOORS?"ZAKOŃCZ WYPRAWĘ  [B]":"DOTKNIJ, ABY ZEJŚĆ  [B]",L+Game.W/2,T+Game.H/2+72,15,TEAL,true,true);}
         for(Game.Shot s:game.shots){float xx=L+s.x,yy=T+s.y;circle(c,xx,yy,s.r+3,s.hostile?0x55fa4455:0x55ffc46b);circle(c,xx,yy,s.r,s.hostile?RED:s.slow?0xff90d1ff:s.crit?0xfffff2b0:GOLD);}
         for(Game.Enemy e:game.enemies){
             float xx=L+e.x,yy=T+e.y,sz=e.type>=3?97:47;circle(c,xx,yy+e.r*.65f,e.r,0x66000000);
@@ -141,7 +141,7 @@ final class GameView extends View {
         float px=L+game.x,py=T+game.y;
         circle(c,px,py+10,15,0x88000000);ring(c,px,py,16,classColors[game.hero.ordinal()],2);
         if(game.shield)ring(c,px,py,24,0xff8adbec,2);
-        if(game.invuln<=0||((int)(game.invuln*14))%2==0){sprite(c,"hero",px,py-5,47);circle(c,px+game.aimX*18,py+game.aimY*18,3,GOLD);}
+        if(game.invuln<=0||((int)(game.invuln*14))%2==0){sprite(c,portraits[game.hero.ordinal()],px,py-5,47);circle(c,px+game.aimX*18,py+game.aimY*18,3,GOLD);}
         for(Game.Spark s:game.sparks){int alpha=(int)(255*Game.clamp(s.life/s.max,0,1));circle(c,L+s.x,T+s.y,2.4f,(s.color&0xffffff)|(alpha<<24));}
         if(game.hitFlash>0)rect(c,L,T,Game.W,Game.H,0x2dff4e69);
         hud(c);controls(c);
@@ -226,7 +226,8 @@ final class GameView extends View {
                 if(in(x,y,678,526,294,51)){playStart();break;}
                 for(int i=0;i<6;i++)if(in(x,y,24+i%3*325,76+i/3*218,308,204))selection=i;break;
             case PLAY:
-                if(in(x,y,908,14,70,41))pause();else if(in(x,y,824,14,74,41))stats();
+                if(game.current!=null&&game.current.cleared&&(game.current.type==Game.RoomType.BOSS||((game.current.type==Game.RoomType.SHOP||game.current.type==Game.RoomType.TREASURE)&&!game.current.taken))&&(Game.distance(x,y,L+Game.W/2,T+Game.H/2)<65||in(x,y,L+Game.W/2-110,T+Game.H/2+43,220,43))){clearInput();game.interact();selection=0;}
+                else if(in(x,y,908,14,70,41))pause();else if(in(x,y,824,14,74,41))stats();
                 else if(in(x,y,16,253,128,56))dash=true;
                 else if(in(x,y,853,253,132,56)){game.interact();selection=0;}
                 break;
