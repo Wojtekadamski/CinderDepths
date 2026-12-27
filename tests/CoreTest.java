@@ -27,6 +27,7 @@ public final class CoreTest{
                 g.enter(boss,2);ok(g.enemies.size()==1&&g.enemies.get(0).type==f+2,"boss type");
                 g.enemies.get(0).hp=0;g.step(.016f,0,0,0,0,false);ok(boss.cleared&&g.mode==Game.Mode.RELIC&&boss.offers.length==3,"boss drops artifact");
                 g.chooseRelic(0);ok(boss.taken&&g.inventory.size()==f,"boss loot");
+                if(g.mode==Game.Mode.DEVELOP){ok(g.points>0,"boss level point");g.mode=Game.Mode.PLAY;}
                 g.interact();ok(f==3?g.mode==Game.Mode.VICTORY:g.floor==f+1,"next floor/victory");
             }
         }
@@ -41,7 +42,7 @@ public final class CoreTest{
         g.start(Game.Hero.BARD,"B",10);g.bardTime=5;ok(g.attackRate()>g.rate,"bard");
         g.start(Game.Hero.SCOUT,"S",11);ok(g.dashCooldown<3,"scout");g.step(.016f,1,0,0,0,true);ok(g.dashCd>0&&g.invuln>0,"dash");
         g.start(Game.Hero.WARRIOR,"W",12);ok(g.guard>.1&&g.maxHp>5,"warrior");
-        Game.Room fight=g.rooms.stream().filter(r->r.type==Game.RoomType.FIGHT).findFirst().orElseThrow();g.enter(fight,1);int ec=g.enemies.size();for(int i=0;i<ec;i++)g.enemies.get(i).hp=0;g.step(.016f,0,0,0,0,false);ok(fight.cleared&&g.kills==ec,"combat clear");g.hp=0;g.step(.016f,0,0,0,0,false);ok(g.mode==Game.Mode.DEAD,"permadeath");
+        Game.Room fight=g.rooms.stream().filter(r->r.type==Game.RoomType.FIGHT).findFirst().orElseThrow();g.enter(fight,1);int ec=g.enemies.size();for(int i=0;i<ec;i++)g.enemies.get(i).hp=0;g.step(.016f,0,0,0,0,false);ok(fight.cleared&&g.kills==ec,"combat clear");if(g.mode==Game.Mode.DEVELOP)g.mode=Game.Mode.PLAY;g.hp=0;g.step(.016f,0,0,0,0,false);ok(g.mode==Game.Mode.DEAD,"permadeath");
         g.start(Game.Hero.SCOUT,"S",99);Game.Room start=g.current;int d=0;while(start.exits[d]==null)d++;g.roomLock=0;g.x=d==1?Game.W-14:d==3?14:Game.W/2;g.y=d==0?14:d==2?Game.H-14:Game.H/2;g.step(.05f,Game.DX[d],Game.DY[d],0,0,false);ok(g.current==start.exits[d],"door transition");
         Game.Room room=g.current;g.enemies.clear();room.obstacles.clear();room.cleared=false;g.x=100;g.y=200;g.enemies.add(new Game.Enemy(2,220,200,12,16,99));g.fireCd=0;
         for(int i=0;i<45;i++)g.step(.016f,0,0,1,0,false);
@@ -54,6 +55,22 @@ public final class CoreTest{
         ok(!g.wallHit(350,150,490,150,5),"pit allows bullets");
         ok(!g.wallHit(100,50,300,50,5),"clear shot");
         float prev=0;for(Game.Difficulty diff:Game.Difficulty.values()){g.start(Game.Hero.SCOUT,"S",101,diff);Game.Room boss=g.rooms.stream().filter(r->r.type==Game.RoomType.BOSS).findFirst().orElseThrow();g.enter(boss,2);Game.Enemy e=g.enemies.get(0);ok(e.hp>prev,"difficulty boss HP");prev=e.hp;e.hp=e.maxHp*.25f;g.step(.016f,0,0,0,0,false);ok(e.stage==2,"phase 3");}
+        // XP threshold, shared points and skill-prerequisite verification.
+        g.start(Game.Hero.MAGE,"M",202,Game.Difficulty.NORMAL);
+        int threshold=g.xpNeeded();g.gainXp(threshold-1);ok(g.level==1&&g.points==0,"no premature level");
+        g.gainXp(1);ok(g.level==2&&g.points==1&&g.xp==0&&g.xpNeeded()>threshold,"level up, growing threshold");
+        g.step(.016f,0,0,0,0,false);ok(g.mode==Game.Mode.DEVELOP,"level development overlay");
+        float old=g.damage;ok(g.spendStat(Game.Stat.DAMAGE)&&g.damage==old+3&&g.points==0,"stat spends shared point");
+        ok(!g.learn(6)&&!g.spendStat(Game.Stat.DAMAGE),"insufficient points");
+        g.gainXp(600);int points=g.points;ok(points>=3,"multi level overflow");
+        ok(!g.learn(7),"skill requires previous tier");
+        ok(g.learn(6)&&g.pierce==3&&g.points==points-1,"mage tier1");
+        ok(g.learn(7)&&g.slow,"mage tier2");
+        ok(g.learn(8)&&g.damage==old+9,"mage tier3");
+        ok(!g.learn(7),"cannot learn twice");
+        g.apply(Game.Relic.EMBER);ok(g.damage==old+16&&g.pierce==3&&g.slow,"artifact recompute keeps level upgrades");
+        int norm=g.xpFor(0);int high=0;for(Game.Difficulty diff:Game.Difficulty.values()){g.start(Game.Hero.SCOUT,"S",12,diff);ok(g.xpFor(0)>high,"XP difficulty scales");high=g.xpFor(0);}ok(norm<high,"nightmare XP bonus");ok(g.level==1&&g.points==0&&!g.skillUnlocked[6]&&g.investments.isEmpty(),"new run resets progression");
+        for(Game.Hero h:Game.Hero.values()){g.start(h,"H",47);g.gainXp(1500);ok(g.learn(6)&&g.learn(7)&&g.learn(8),"unique branch "+h);ok(g.skillUnlocked[8],"tier 3 "+h);}
         System.out.println("PASS: "+checks+" assertions in 500 generated 3-floor runs, obstacles, difficulty, class, artifact capacity and combat checks");
     }
 }

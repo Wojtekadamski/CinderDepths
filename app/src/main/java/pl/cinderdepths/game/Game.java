@@ -36,10 +36,40 @@ public final class Game {
         Relic(String n,String d,int a){name=n;description=d;art=a;}
     }
     public enum Difficulty {
-        NORMAL("Normalny",1f,1f,1f,1f), HARD("Trudny",1.3f,1.42f,1.14f,.80f), NIGHTMARE("Koszmar",1.65f,1.8f,1.26f,.64f);
-        public final String title;public final float hp,boss,speed,period;
-        Difficulty(String title,float hp,float boss,float speed,float period){this.title=title;this.hp=hp;this.boss=boss;this.speed=speed;this.period=period;}
+        NORMAL("Normalny",1f,1f,1f,1f,1f), HARD("Trudny",1.3f,1.42f,1.14f,.80f,1.18f), NIGHTMARE("Koszmar",1.65f,1.8f,1.26f,.64f,1.38f);
+        public final String title;public final float hp,boss,speed,period,xp;
+        Difficulty(String title,float hp,float boss,float speed,float period,float xp){this.title=title;this.hp=hp;this.boss=boss;this.speed=speed;this.period=period;this.xp=xp;}
     }
+    public enum Stat {
+        HEALTH("Żywotność","+1 maks. HP i leczenie 1 HP"),
+        DAMAGE("Siła","+3 obrażenia"),
+        SPEED("Zwinność","+12 szybkości ruchu"),
+        RATE("Tempo","+0,25 ataku/s"),
+        GUARD("Obrona","+4 pkt proc. bloku (maks. 60%)"),
+        CRIT("Precyzja","+5 pkt proc. krytyka (maks. 85%)");
+        public final String title,description;
+        Stat(String t,String d){title=t;description=d;}
+    }
+    public static final class Skill {
+        public final String title,description;
+        Skill(String t,String d){title=t;description=d;}
+    }
+    static final Skill[] COMMON={
+        new Skill("Żywa iskra","+1 maks. HP i leczenie 1 HP"),
+        new Skill("Pancerz duszy","+8 pkt proc. szansy bloku"),
+        new Skill("Odnowa","Co 4 oczyszczone pokoje +1 HP"),
+        new Skill("Ostry żar","+4 obrażenia"),
+        new Skill("Niezawodny cios","+8 pkt proc. szansy krytyka"),
+        new Skill("Szybkie dłonie","+0,6 ataku/s")
+    };
+    static final Skill[][] CLASS_SKILLS={
+        {new Skill("Lekki krok","+24 szybkości ruchu"),new Skill("Cień bez zwłoki","Unik odnawia się o 25% szybciej"),new Skill("Sokole oko","+16 pkt proc. krytyka")},
+        {new Skill("Hart stali","+10 pkt proc. bloku"),new Skill("Niezłomność","+2 maks. HP i leczenie 2 HP"),new Skill("Mistrz broni","+7 obrażeń i +5 pkt proc. bloku")},
+        {new Skill("Budzący się szał","Szał aktywny już przy 65% HP"),new Skill("Wściekłość","Szał: +85% DMG, +45% tempa"),new Skill("Żądza krwi","W szale co 5 zabójstw +1 HP")},
+        {new Skill("Przenikanie","+1 przebicie pocisku"),new Skill("Zimne arkanum","Wszystkie pociski spowalniają"),new Skill("Burza many","+6 obrażeń i +0,6 ataku/s")},
+        {new Skill("Boska osłona","Tarcza odnawia się co 8,5 s"),new Skill("Zapał","Tarcza wraca po oczyszczeniu pokoju"),new Skill("Łaska","Pochłonięcie ciosu leczy 1 HP")},
+        {new Skill("Długie echo","Premia po zabójstwie trwa 8 s"),new Skill("Pieśń wojny","Echo: +45% tempa ataku"),new Skill("Hymn życia","Co 5 zabójstw odzyskaj 1 HP")}
+    };
     public enum RoomType { START,FIGHT,TREASURE,SHOP,BOSS }
     public enum ObstacleType { WALL,PIT }
     public static final class Obstacle {
@@ -60,7 +90,7 @@ public final class Game {
             return lo<=hi;
         }
     }
-    public enum Mode { MENU,CLASSES,TUTORIAL,PLAY,RELIC,SHOP,REPLACE,PAUSE,DEAD,VICTORY,STATS }
+    public enum Mode { MENU,CLASSES,TUTORIAL,PLAY,RELIC,SHOP,REPLACE,DEVELOP,SKILLS,PAUSE,DEAD,VICTORY,STATS }
     public static final class Room {
         public final int x,y,seed; public RoomType type=RoomType.FIGHT;
         public boolean seen,cleared,taken; public int distance;
@@ -87,6 +117,8 @@ public final class Game {
     public final EnumMap<Relic,Integer> relics=new EnumMap<>(Relic.class);
     public final ArrayList<Relic> inventory=new ArrayList<>();public static final int CAPACITY=6;
     public Difficulty difficulty=Difficulty.NORMAL;public Relic pendingRelic;public Mode offerMode;
+    public int level=1,xp,points;public boolean levelPrompt;
+    public final EnumMap<Stat,Integer> investments=new EnumMap<>(Stat.class);public final boolean[] skillUnlocked=new boolean[9];
     public Hero hero=Hero.SCOUT;public Mode mode=Mode.MENU;public Mode priorMode=Mode.PLAY;
     public Room current;public int floor=1,coins,kills,hp,maxHp,score,event,roomsCleared;
     public float x,y,damage,speed,rate,guard,crit,fireCd,dashCd,dashTime,invuln,shieldCd,bardTime,roomLock,elapsed,aimX=1,aimY=0,hitFlash;
@@ -100,7 +132,7 @@ public final class Game {
     public static float distance(float x,float y,float x2,float y2){return len(x-x2,y-y2);}
     public void start(Hero h,String name,long seed){start(h,name,seed,Difficulty.NORMAL);}
     public void start(Hero h,String name,long seed,Difficulty difficulty){
-        this.difficulty=difficulty;inventory.clear();pendingRelic=null;offerMode=null;
+        this.difficulty=difficulty;inventory.clear();pendingRelic=null;offerMode=null;level=1;xp=points=0;levelPrompt=false;investments.clear();Arrays.fill(skillUnlocked,false);
         this.hero=h;this.name=name==null||name.trim().isEmpty()?"Wędrowiec":name.trim().substring(0,Math.min(18,name.trim().length()));runSeed=seed;rng=new Random(seed);
         floor=1;coins=kills=score=roomsCleared=0;elapsed=0;relics.clear();hp=maxHp=h.hp;damage=h.damage;speed=h.speed;rate=h.rate;guard=h.guard;crit=h.crit;
         pierce=h==Hero.MAGE?2:0;split=leech=0;slow=false;dashCooldown=h==Hero.SCOUT?1.8f:3;dashCd=0;shield=h==Hero.PALADIN;shieldCd=0;bardTime=0;invuln=0;event=0;
@@ -191,7 +223,7 @@ public final class Game {
     }
     public void cancelOffer(){
         if(mode==Mode.REPLACE){mode=offerMode;pendingRelic=null;return;}
-        if(mode==Mode.RELIC||mode==Mode.SHOP){if(current.type==RoomType.BOSS)current.taken=true;mode=Mode.PLAY;}
+        if(mode==Mode.RELIC||mode==Mode.SHOP){if(current.type==RoomType.BOSS)current.taken=true;resumeAfterReward();}
     }
     public void replaceRelic(int slot){
         if(mode!=Mode.REPLACE||pendingRelic==null||slot<0||slot>=inventory.size())return;
@@ -201,8 +233,9 @@ public final class Game {
     private void acceptRelic(Relic r,Mode source,int slot){
         if(source==Mode.SHOP)coins-=6;
         if(slot>=0)inventory.set(slot,r);else inventory.add(r);
-        rebuildStats(r);current.taken=true;mode=Mode.PLAY;event=4;
+        rebuildStats(r);current.taken=true;resumeAfterReward();event=4;
     }
+    private void resumeAfterReward(){mode=levelPrompt?Mode.DEVELOP:Mode.PLAY;levelPrompt=false;}
     public void apply(Relic r){if(inventory.size()>=CAPACITY)return;inventory.add(r);rebuildStats(r);}
     private void rebuildStats(Relic newItem){
         int oldHp=hp;
@@ -225,11 +258,48 @@ public final class Game {
                 case HEART:maxHp++;break;
             }
         }
+        maxHp+=investments.getOrDefault(Stat.HEALTH,0);
+        damage+=3*investments.getOrDefault(Stat.DAMAGE,0);
+        speed+=12*investments.getOrDefault(Stat.SPEED,0);
+        rate+=.25f*investments.getOrDefault(Stat.RATE,0);
+        guard+=.04f*investments.getOrDefault(Stat.GUARD,0);
+        crit+=.05f*investments.getOrDefault(Stat.CRIT,0);
+        if(skillUnlocked[0])maxHp++;
+        if(skillUnlocked[1])guard+=.08f;
+        if(skillUnlocked[3])damage+=4;
+        if(skillUnlocked[4])crit+=.08f;
+        if(skillUnlocked[5])rate+=.60f;
+        switch(hero){
+            case SCOUT:if(skillUnlocked[6])speed+=24;if(skillUnlocked[7])dashCooldown=Math.max(.65f,dashCooldown*.75f);if(skillUnlocked[8])crit+=.16f;break;
+            case WARRIOR:if(skillUnlocked[6])guard+=.10f;if(skillUnlocked[7])maxHp+=2;if(skillUnlocked[8]){damage+=7;guard+=.05f;}break;
+            case MAGE:if(skillUnlocked[6])pierce=Math.min(6,pierce+1);if(skillUnlocked[7])slow=true;if(skillUnlocked[8]){damage+=6;rate+=.60f;}break;
+            default:break;
+        }
+        guard=Math.min(.60f,guard);crit=Math.min(.85f,crit);rate=Math.min(12f,rate);
         hp=Math.min(maxHp,oldHp+(newItem==Relic.SEED?2:0));
         if(newItem==Relic.HEART)hp=maxHp;
     }
-    public float attackDamage(){return damage*(hero==Hero.BERSERKER&&hp*2<=maxHp?1.5f:1);}
-    public float attackRate(){return rate*(hero==Hero.BERSERKER&&hp*2<=maxHp?1.3f:1)*(hero==Hero.BARD&&bardTime>0?1.25f:1);}
+    public int xpNeeded(){int n=level-1;return 60+35*n+5*n*n;}
+    public int xpFor(int type){int base=type>=3?110+floor*30:14+type*5+floor*2;return Math.round(base*difficulty.xp);}
+    public void gainXp(int amount){
+        if(amount<=0||level>=100)return;xp+=amount;
+        while(level<100&&xp>=xpNeeded()){
+            xp-=xpNeeded();level++;points++;levelPrompt=true;
+        }
+    }
+    public Skill skill(int i){if(i<0||i>8)throw new IllegalArgumentException();return i<6?COMMON[i]:CLASS_SKILLS[hero.ordinal()][i-6];}
+    public boolean canLearn(int i){return i>=0&&i<9&&points>0&&!skillUnlocked[i]&&(i%3==0||skillUnlocked[i-1]);}
+    public boolean canSpend(Stat stat){return points>0&&(stat!=Stat.GUARD||guard<.60f)&&(stat!=Stat.CRIT||crit<.85f)&&(stat!=Stat.RATE||rate<12);}
+    public boolean spendStat(Stat stat){
+        if(!canSpend(stat))return false;
+        int oldMax=maxHp;points--;investments.merge(stat,1,Integer::sum);rebuildStats(null);hp=Math.min(maxHp,hp+maxHp-oldMax);event=4;return true;
+    }
+    public boolean learn(int i){
+        if(!canLearn(i))return false;int oldMax=maxHp;points--;skillUnlocked[i]=true;rebuildStats(null);hp=Math.min(maxHp,hp+maxHp-oldMax);event=4;return true;
+    }
+    public boolean rageActive(){return hero==Hero.BERSERKER&&hp<=(skillUnlocked[6]?.65f:.50f)*maxHp;}
+    public float attackDamage(){return damage*(rageActive()?(skillUnlocked[7]?1.85f:1.5f):1);}
+    public float attackRate(){return Math.min(12f,rate*(rageActive()?(skillUnlocked[7]?1.45f:1.3f):1)*(hero==Hero.BARD&&bardTime>0?(skillUnlocked[7]?1.45f:1.25f):1));}
     public void step(float dt,float mx,float my,float ax,float ay,boolean dash){
         if(mode!=Mode.PLAY)return;
         dt=clamp(dt,0,.05f);elapsed+=dt;roomLock=Math.max(0,roomLock-dt);fireCd-=dt;dashCd=Math.max(0,dashCd-dt);dashTime=Math.max(0,dashTime-dt);invuln=Math.max(0,invuln-dt);hitFlash=Math.max(0,hitFlash-dt);bardTime=Math.max(0,bardTime-dt);
@@ -268,17 +338,20 @@ public final class Game {
         }
         for(int i=enemies.size()-1;i>=0;i--){
             Enemy e=enemies.get(i);if(e.hp<=0){
-                enemies.remove(i);kills++;score+=e.type>=3?250:25;burst(e.x,e.y,0xffdb5964,e.type>=3?35:13);event=2;
-                if(hero==Hero.BARD)bardTime=5;if(leech>0&&kills%Math.max(3,10-leech)==0)hp=Math.min(maxHp,hp+1);
+                enemies.remove(i);kills++;gainXp(xpFor(e.type));score+=e.type>=3?250:25;burst(e.x,e.y,0xffdb5964,e.type>=3?35:13);event=2;
+                if(hero==Hero.BARD){bardTime=skillUnlocked[6]?8:5;if(skillUnlocked[8]&&kills%5==0)hp=Math.min(maxHp,hp+1);}
+                if(rageActive()&&skillUnlocked[8]&&kills%5==0)hp=Math.min(maxHp,hp+1);
+                if(leech>0&&kills%Math.max(3,10-leech)==0)hp=Math.min(maxHp,hp+1);
             }
         }
         if(enemies.isEmpty()&&!current.cleared){
-            current.cleared=true;roomsCleared++;coins+=current.type==RoomType.BOSS?7:2;score+=50;shots.removeIf(s->s.hostile);
+            current.cleared=true;roomsCleared++;if(skillUnlocked[2]&&roomsCleared%4==0)hp=Math.min(maxHp,hp+1);if(hero==Hero.PALADIN&&skillUnlocked[7]){shield=true;shieldCd=0;}coins+=current.type==RoomType.BOSS?7:2;score+=50;shots.removeIf(s->s.hostile);
             if(current.type==RoomType.BOSS||rng.nextFloat()<.24f){hp=Math.min(maxHp,hp+1);}event=4;
             if(current.type==RoomType.BOSS){current.offers=offer();current.taken=false;mode=Mode.RELIC;}
         }
         for(int i=sparks.size()-1;i>=0;i--){Spark s=sparks.get(i);s.life-=dt;s.x+=s.vx*dt;s.y+=s.vy*dt;if(s.life<=0)sparks.remove(i);}
         if(hp<=0){mode=Mode.DEAD;event=5;}
+        else if(mode==Mode.PLAY&&levelPrompt){mode=Mode.DEVELOP;levelPrompt=false;event=4;}
     }
     void fire(float dx,float dy,float angle){
         float c=(float)Math.cos(angle),s=(float)Math.sin(angle);float vx=dx*c-dy*s,vy=dx*s+dy*c;
@@ -329,7 +402,7 @@ public final class Game {
     }
     public void hurt(){
         if(invuln>0||hp<=0)return;invuln=1.05f;
-        if(shield){shield=false;shieldCd=12;burst(x,y,0xff82d7e9,12);event=3;return;}
+        if(shield){shield=false;shieldCd=skillUnlocked[6]?8.5f:12;if(hero==Hero.PALADIN&&skillUnlocked[8])hp=Math.min(maxHp,hp+1);burst(x,y,0xff82d7e9,12);event=3;return;}
         if(rng.nextFloat()<guard){burst(x,y,0xff82d7e9,9);event=3;return;}
         hp--;hitFlash=.2f;burst(x,y,0xfff5697b,12);event=3;
     }

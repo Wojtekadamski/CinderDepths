@@ -1,6 +1,6 @@
 # Cinder Depths
 
-Oryginalny, natywny dungeon crawler roguelike na Androida. Wersja **0.2.0-alpha**.
+Oryginalny, natywny dungeon crawler roguelike na Androida. Wersja **0.3.0-alpha**.
 
 ## Uruchomienie
 1. Otwórz Android Studio → **Get from VCS** → `https://github.com/Wojtekadamski/CinderDepths.git`.
@@ -12,14 +12,17 @@ APK dostępne w [Releases](https://github.com/Wojtekadamski/CinderDepths/release
 
 ## Sterowanie
 - Poziomo, dwa wirtualne analogi: lewy ruch, prawy kierunek ataku. Unik osobno.
-- Kontroler Android: lewy analog ruch, prawy atak, A unik/wybór, B interakcja/powrót, X statystyki, Start pauza. D-pad i analog w menu; Y zmienia trudność podczas tworzenia postaci.
+- Kontroler Android: lewy analog ruch, prawy atak, A unik/wybór, B interakcja/powrót, X statystyki, Start pauza. D-pad i analog w menu; Y zmienia trudność podczas tworzenia postaci, otwiera rozwój podczas rozgrywki i przełącza między statystykami i drzewkiem.
 - W pokoju z odblokowanymi drzwiami przejdź przez kolorowe wyjście; po pokonaniu bossa dotknij portalu na środku pokoju albo wybierz Zejdź (B na kontrolerze). Sklep kosztuje 6 monet.
 - GameSir Cyclone 2 i Xiaomi Pad 8 Pro wymagają praktycznej próby fizycznego sterowania.
 
 ## Klasy i build
 Zwiadowca (szybszy unik, krytyki), wojownik (blok), berserker (szał przy niskim HP), mag (przebicie), paladyn (odnawialna tarcza), bard (wzmocnienie po zabójstwie). Różne statystyki startowe HP, obrażeń, szybkości, ataku, obrony i krytyka. Relikty zmieniają statystyki i pociski.
 
-Trzy proceduralne piętra, trzy podstawowe typy wrogów, trzech wzmocnionych bossów z trzema fazami, 12 artefaktów, sklep i permanentna śmierć. Trzy tryby trudności (Normalny, Trudny, Koszmar) zmieniają HP i szybkość wrogów oraz tempo ich ataku. Ściany zatrzymują postać i pociski, przepaści tylko postać (i wrogów). Otwarty korytarz środkiem pokoju pozwala dotrzeć do drzwi. Boss oferuje artefakt; maksymalnie sześć slotów, po zapełnieniu należy wskazać artefakt do wymiany lub zrezygnować. Samouczek przed pierwszą grą i w menu. Oprawa: własne oryginalne grafiki pixel art, krótkie efekty dźwiękowe; bez muzyki i bez obcych zasobów. Gra nie wymaga internetu poza okresowym sprawdzaniem nowych publicznych wydań GitHuba. Kliknij Sprawdź aktualizacje w menu, aby przejść do nowszego podpisanego APK; Android sam potwierdza instalację.
+Trzy proceduralne piętra, trzy podstawowe typy wrogów, trzech wzmocnionych bossów z trzema fazami, 12 artefaktów, sklep i permanentna śmierć. Trzy tryby trudności (Normalny, Trudny, Koszmar) zmieniają HP i szybkość wrogów oraz tempo ich ataku. Ściany zatrzymują postać i pociski, przepaści tylko postać (i wrogów). Otwarty korytarz środkiem pokoju pozwala dotrzeć do drzwi. Boss oferuje artefakt; maksymalnie sześć slotów, po zapełnieniu należy wskazać artefakt do wymiany lub zrezygnować. Samouczek przed pierwszą grą i w menu.
+
+## Rozwój postaci
+EXP za zabicia: zależy od typu wroga, piętra i trudności (Normalny ×1, Trudny ×1,18, Koszmar ×1,38). Rosnące progi poziomów. Każdy awans przyznaje jeden wspólny punkt rozwoju do wydania na HP, obrażenia, ruch, tempo, blok albo krytyk, lub w drzewku trzech gałęzi (przetrwanie, siła ognia oraz unikalna gałąź klasy). Dziewięć węzłów na klasę; kolejne poziomy gałęzi wymagają poprzedniego węzła. Niewydane punkty można wykorzystać później. Statystyki i umiejętności trwają tylko w aktualnej wyprawie. Oprawa: własne oryginalne grafiki pixel art, krótkie efekty dźwiękowe; bez muzyki i bez obcych zasobów. Gra nie wymaga internetu poza okresowym sprawdzaniem nowych publicznych wydań GitHuba. Kliknij Sprawdź aktualizacje w menu, aby przejść do nowszego podpisanego APK; Android sam potwierdza instalację.
 
 ## Budowanie i testy
 ```bash
@@ -28,4 +31,4 @@ scripts/test-core.sh
 ```
 Windows: `gradlew.bat :app:assembleDebug`. Java 17/Android SDK 35. Silnik czystej Javy nie wymaga Androida; CI buduje APK i uruchamia smoke test emulatora. Produkcyjne APK podpisuje odrębny klucz wydania w GitHub Actions, nigdy nie znajduje się w repozytorium.
 
-Pierwsza wersja prototypowa; balans, więcej pięter, przeciwników i przedmiotów to kolejne etapy.
+Wersja prototypowa; balans, więcej pięter, przeciwników i przedmiotów to kolejne etapy.
