@@ -25,10 +25,12 @@ final class GameView extends View {
     private boolean dash,controller,menuAxisLatch,sound=true;
     private ToneGenerator tones;private long soundTime=0;
     private String heroName="";
-    private int best;private boolean autoAttack;private Game.Mode settingsReturn=Game.Mode.MENU;private Game.Difficulty chosenDifficulty=Game.Difficulty.NORMAL;private int tutorialPage;private boolean tutorialFromStart;
+    private int bestClassic,bestEndless;private Game.RunMode chosenRunMode=Game.RunMode.CLASSIC;private boolean autoAttack;private Game.Mode settingsReturn=Game.Mode.MENU;private Game.Difficulty chosenDifficulty=Game.Difficulty.NORMAL;private int tutorialPage;private boolean tutorialFromStart;
     GameView(MainActivity host){
         super(host);this.host=host;setFocusable(true);setFocusableInTouchMode(true);requestFocus();
-        best=host.getPreferences(Context.MODE_PRIVATE).getInt("best",0);
+        bestClassic=host.getPreferences(Context.MODE_PRIVATE).getInt("bestClassic",host.getPreferences(Context.MODE_PRIVATE).getInt("best",0));
+        bestEndless=host.getPreferences(Context.MODE_PRIVATE).getInt("bestEndless",0);
+        chosenRunMode=host.getPreferences(Context.MODE_PRIVATE).getBoolean("endless",false)?Game.RunMode.ENDLESS:Game.RunMode.CLASSIC;
         autoAttack=host.getPreferences(Context.MODE_PRIVATE).getBoolean("autoAttack",false);sound=host.getPreferences(Context.MODE_PRIVATE).getBoolean("sound",true);game.autoAttack=autoAttack;
         try{tones=new ToneGenerator(AudioManager.STREAM_MUSIC,35);}catch(RuntimeException ignored){}
         String[] sprites={"hero","scarab","wraith","spore","golem","sentinel","eclipse","chest","ember","frost","seed","coin","scout","warrior","berserker","mage","paladin","bard","charger","sniper","bat","queen","oracle","blade","spear","blast","golem_core","sentinel_prism","eclipse_eye","queen_heart","oracle_star"};
@@ -39,7 +41,8 @@ final class GameView extends View {
     void clearInput(){moveId=aimId=-1;mx=my=ax=ay=gmx=gmy=gax=gay=0;dash=false;}
     void returnedFromDialog(){requestFocus();last=0;invalidate();}
     void nameChanged(String name){heroName=name;returnedFromDialog();}
-    private void saveBest(){if(game.score>best){best=game.score;host.getPreferences(Context.MODE_PRIVATE).edit().putInt("best",best).apply();}}
+    private int bestForMode(){return game.runMode==Game.RunMode.ENDLESS?bestEndless:bestClassic;}
+    private void saveBest(){if(game.score>bestForMode()){if(game.runMode==Game.RunMode.ENDLESS){bestEndless=game.score;host.getPreferences(Context.MODE_PRIVATE).edit().putInt("bestEndless",bestEndless).apply();}else{bestClassic=game.score;host.getPreferences(Context.MODE_PRIVATE).edit().putInt("bestClassic",bestClassic).apply();}}}
     @Override protected void onSizeChanged(int w,int h,int ow,int oh){scale=Math.min(w/VW,h/VH);ox=(w-VW*scale)*.5f;oy=(h-VH*scale)*.5f;}
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);long now=System.nanoTime();float dt=last==0?0:Math.min(.045f,(now-last)/1_000_000_000f);last=now;
@@ -89,11 +92,12 @@ final class GameView extends View {
         button(c,335,383,330,49,"SAMOUCZEK",selection==1);
         button(c,335,440,330,49,"SPRAWDŹ AKTUALIZACJE",selection==2);
         button(c,335,497,330,49,"USTAWIENIA",selection==3);
-        text(c,"Najlepszy wynik: "+best+"   •   0.4.1 α",500,558,15,MUTED,false,true);
+        text(c,"Rekord klasyk: "+bestClassic+"   •   Bez końca: "+bestEndless+"   •   0.5.0 α",500,558,15,MUTED,false,true);
         text(c,"DOTYK  /  KONTROLER",22,576,13,TEAL,true,false);
     }
     private void classes(Canvas c){
         text(c,"STWÓRZ POSTAĆ",28,49,32,GOLD,true,false);
+        button(c,505,15,265,44,chosenRunMode==Game.RunMode.ENDLESS?"BEZ KOŃCA [LB]":"KLASYK [LB]",chosenRunMode==Game.RunMode.ENDLESS);
         button(c,786,15,186,44,heroName.isEmpty()?"Imię: Wędrowiec":heroName,false);
         for(int i=0;i<6;i++){
             int col=i%3,row=i/3;float x=24+col*325,y=76+row*218;Game.Hero h=Game.Hero.values()[i];
@@ -118,8 +122,8 @@ final class GameView extends View {
     }
     private void arena(Canvas c){
         if(game.current==null)return;
-        int floorColor=new int[]{0xff292231,0xff29223d,0xff36262a,0xff213436,0xff292140}[Math.min(4,game.floor-1)];
-        int lightTile=new int[]{0xff352b3e,0xff383049,0xff483137,0xff2e4441,0xff3d3053}[game.floor-1],darkTile=new int[]{0xff211d2a,0xff201a33,0xff261b20,0xff17282b,0xff1d172e}[game.floor-1];
+        int floorColor=new int[]{0xff292231,0xff29223d,0xff36262a,0xff213436,0xff292140}[game.biomeIndex()];
+        int lightTile=new int[]{0xff352b3e,0xff383049,0xff483137,0xff2e4441,0xff3d3053}[game.biomeIndex()],darkTile=new int[]{0xff211d2a,0xff201a33,0xff261b20,0xff17282b,0xff1d172e}[game.biomeIndex()];
         round(c,L-12,T-12,Game.W+24,Game.H+24,5,0xff15131e);
         rect(c,L,T,Game.W,Game.H,floorColor);
         // Original procedural obsidian tile pattern, derived from room seed.
@@ -141,7 +145,7 @@ final class GameView extends View {
         }
         for(int i=0;i<4;i++){float xx=L+(i%2==0?24:Game.W-24),yy=T+(i<2?24:Game.H-24);circle(c,xx,yy,15,0x334f343c);circle(c,xx,yy,5,0xffed8459);circle(c,xx,yy,2,GOLD);}
         if((game.current.type==Game.RoomType.TREASURE||game.current.type==Game.RoomType.SHOP)&&!game.current.taken){sprite(c,"chest",L+Game.W/2,T+Game.H/2,80);text(c,game.current.type==Game.RoomType.SHOP?"KUPIEC":"RELIKWIA",L+Game.W/2,T+Game.H/2+48,13,GOLD,true,true);}
-        if(game.current.type==Game.RoomType.BOSS&&game.current.cleared){circle(c,L+Game.W/2,T+Game.H/2,42,0x335ca88d);ring(c,L+Game.W/2,T+Game.H/2,34+(float)Math.sin(game.elapsed*4)*4,TEAL,3);sprite(c,"frost",L+Game.W/2,T+Game.H/2,52);box(c,L+Game.W/2-106,T+Game.H/2+47,212,37,0xff25363e,TEAL);text(c,game.floor==Game.FLOORS?"ZAKOŃCZ WYPRAWĘ  [B]":"DOTKNIJ, ABY ZEJŚĆ  [B]",L+Game.W/2,T+Game.H/2+72,15,TEAL,true,true);}
+        if(game.current.type==Game.RoomType.BOSS&&game.current.cleared){circle(c,L+Game.W/2,T+Game.H/2,42,0x335ca88d);ring(c,L+Game.W/2,T+Game.H/2,34+(float)Math.sin(game.elapsed*4)*4,TEAL,3);sprite(c,"frost",L+Game.W/2,T+Game.H/2,52);box(c,L+Game.W/2-106,T+Game.H/2+47,212,37,0xff25363e,TEAL);text(c,game.isFinalFloor()?"ZAKOŃCZ WYPRAWĘ  [B]":"DOTKNIJ, ABY ZEJŚĆ  [B]",L+Game.W/2,T+Game.H/2+72,15,TEAL,true,true);}
         for(Game.Hazard hz:game.hazards){
             boolean warning=hz.warning>0;
             if(hz.type==Game.HazardType.POISON){
@@ -179,7 +183,7 @@ final class GameView extends View {
     }
     private void hud(Canvas c){
         text(c,game.name+"  •  "+game.hero.name,22,28,21,classColors[game.hero.ordinal()],true,false);
-        text(c,"PIĘTRO "+game.floor+"/"+Game.FLOORS+"    •    "+game.kills+" pokonanych    •    "+game.score+" pkt  •  "+game.difficulty.title,22,52,13,MUTED,false,false);
+        text(c,(game.runMode==Game.RunMode.ENDLESS?"PIĘTRO "+game.floor+" ∞":"PIĘTRO "+game.floor+"/"+Game.FLOORS)+"    •    "+game.kills+" pokonanych    •    "+game.score+" pkt  •  "+game.difficulty.title,22,52,13,MUTED,false,false);
         text(c,"HP "+game.hp+"/"+game.maxHp,22,82,17,RED,true,false);
         rect(c,106,65,215,16,0xff402a38);rect(c,106,65,215*(float)Math.max(0,game.hp)/game.maxHp,16,RED);
         sprite(c,"coin",366,74,25);text(c,String.valueOf(game.coins),383,80,17,GOLD,true,false);
@@ -193,7 +197,7 @@ final class GameView extends View {
         if(game.eclipseBuff>0)text(c,"OKO "+fmt(game.eclipseBuff)+"s",655,96,12,GOLD,true,false);
         button(c,824,14,74,41,"STAT",false);button(c,908,14,70,41,"II",false);
         if(game.current!=null)minimap(c,881,104);
-        text(c,(game.current.cleared?"POKÓJ OCZYSZCZONY":"WALKA: "+game.enemies.size())+"  •  "+new String[]{"KRYPTA","KRYSZTAŁY","ŻAR","ROJOWISKO","WYROCZNIA"}[game.floor-1],500,568,15,game.current.cleared?TEAL:RED,true,true);
+        text(c,(game.current.cleared?"POKÓJ OCZYSZCZONY":"WALKA: "+game.enemies.size())+"  •  "+new String[]{"KRYPTA","KRYSZTAŁY","ŻAR","ROJOWISKO","WYROCZNIA"}[game.biomeIndex()],500,568,15,game.current.cleared?TEAL:RED,true,true);
     }
     private void minimap(Canvas c,float x,float y){
         int minX=0,maxX=0,minY=0,maxY=0;for(Game.Room r:game.rooms){minX=Math.min(minX,r.x);maxX=Math.max(maxX,r.x);minY=Math.min(minY,r.y);maxY=Math.max(maxY,r.y);}
@@ -211,7 +215,7 @@ final class GameView extends View {
         button(c,16,175,128,60,game.points>0?"PUNKTY "+game.points+" [Y]":"ROZWÓJ [Y]",game.points>0);
         button(c,16,253,128,56,game.dashCd>0?"UNIK "+fmt(game.dashCd):"UNIK  [A]",game.dashCd<=0);
         boolean interact=game.current.cleared&&(game.current.type==Game.RoomType.BOSS||((game.current.type==Game.RoomType.SHOP||game.current.type==Game.RoomType.TREASURE)&&!game.current.taken));
-        if(interact)button(c,853,253,132,56,game.current.type==Game.RoomType.BOSS?(game.floor==Game.FLOORS?"FINAŁ [B]":"ZEJDŹ [B]"):"OTWÓRZ [B]",true);
+        if(interact)button(c,853,253,132,56,game.current.type==Game.RoomType.BOSS?(game.isFinalFloor()?"FINAŁ [B]":"ZEJDŹ [B]"):"OTWÓRZ [B]",true);
         text(c,(controller?"KONTROLER":"DWA ANALOGI")+(game.autoAttackAvailable()?"  •  AUTO ATAK":autoAttack&&game.difficulty==Game.Difficulty.NIGHTMARE?"  •  AUTO WYŁĄCZONY (KOSZMAR)":""),500,589,12,game.autoAttackAvailable()?TEAL:MUTED,false,true);
     }
     private void joystick(Canvas c,float x,float y,float dx,float dy,String title){
@@ -223,7 +227,7 @@ final class GameView extends View {
         text(c,shop?"Każdy kosztuje 6 monet  •  Masz "+game.coins+"  •  Sloty "+game.inventory.size()+"/6":"Wybierz jeden artefakt  •  Sloty "+game.inventory.size()+"/6",500,140,17,MUTED,false,true);
         if(game.current.offers==null)return;
         for(int i=0;i<3;i++){float x=65+i*300;Game.Relic r=game.current.offers[i];box(c,x,183,270,265,i==selection?0xff392a38:PANEL,i==selection?GOLD:r.isBossExclusive()?TEAL:EDGE);if(r.isBossExclusive())text(c,"UNIKAT BOSSA",x+135,202,13,TEAL,true,true);image(c,relicArt[r.art],x+80,206,110,110);
-            text(c,r.name,x+135,344,23,GOLD,true,true);wrap(c,r.description,x+17,372,235,16,INK,19);text(c,shop?"6 monet":"WEŹ",x+135,430,16,shop&&game.coins<6?RED:TEAL,true,true);
+            text(c,r.name,x+135,344,23,GOLD,true,true);wrap(c,r.description,x+17,372,235,16,INK,19);boolean duplicate=r.isBossExclusive()&&game.inventory.contains(r);text(c,duplicate?"JUŻ POSIADANY":shop?"6 monet":"WEŹ",x+135,430,16,duplicate||shop&&game.coins<6?RED:TEAL,true,true);
         }button(c,365,490,270,50,"POMIŃ  /  B",selection==3);
     }
     private void development(Canvas c){
@@ -288,11 +292,12 @@ final class GameView extends View {
         if(i==0)text(c,"Brak zebranych reliktów",90,417,16,MUTED,false,false);
         button(c,365,536,270,48,"WRÓĆ",true);
     }
-    private void endScreen(Canvas c){dim(c);boolean victory=game.mode==Game.Mode.VICTORY;image(c,victory?"ember":"eclipse",418,50,164,164);text(c,victory?"POCHODNIA PŁONIE":"POPIOŁEM BYŁEŚ",500,265,48,victory?GOLD:RED,true,true);text(c,game.hero.name+" • piętro "+game.floor+" • "+game.kills+" zabójstw • "+game.score+" pkt",500,310,19,INK,false,true);text(c,"Rekord "+best+"   •   Seed "+game.runSeed,500,342,15,MUTED,false,true);button(c,330,389,340,56,"NOWA WYPRAWA",selection==0);button(c,330,458,340,54,"MENU",selection==1);}
+    private void endScreen(Canvas c){dim(c);boolean victory=game.mode==Game.Mode.VICTORY;image(c,victory?"ember":"eclipse",418,50,164,164);text(c,victory?"POCHODNIA PŁONIE":"POPIOŁEM BYŁEŚ",500,265,48,victory?GOLD:RED,true,true);text(c,game.hero.name+" • piętro "+game.floor+" • "+game.kills+" zabójstw • "+game.score+" pkt  •  "+game.runMode.title,500,310,19,INK,false,true);text(c, "Rekord "+bestForMode()+"   •   Seed "+game.runSeed,500,342,15,MUTED,false,true);button(c,330,389,340,56,"NOWA WYPRAWA",selection==0);button(c,330,458,340,54,"MENU",selection==1);}
     private void playStart(){
         if(!host.getPreferences(Context.MODE_PRIVATE).getBoolean("tutorialSeen",false)){tutorialFromStart=true;tutorialPage=0;game.mode=Game.Mode.TUTORIAL;clearInput();return;}startRun();
     }
-    private void startRun(){Game.Hero h=Game.Hero.values()[Math.max(0,Math.min(selection,5))];game.start(h,heroName,System.nanoTime(),chosenDifficulty);game.autoAttack=autoAttack;selection=0;clearInput();}
+    private void startRun(){Game.Hero h=Game.Hero.values()[Math.max(0,Math.min(selection,5))];game.start(h,heroName,System.nanoTime(),chosenDifficulty,chosenRunMode);game.autoAttack=autoAttack;selection=0;clearInput();}
+    private void nextRunMode(){chosenRunMode=chosenRunMode==Game.RunMode.CLASSIC?Game.RunMode.ENDLESS:Game.RunMode.CLASSIC;host.getPreferences(Context.MODE_PRIVATE).edit().putBoolean("endless",chosenRunMode==Game.RunMode.ENDLESS).apply();}
     private void nextDifficulty(){chosenDifficulty=Game.Difficulty.values()[(chosenDifficulty.ordinal()+1)%Game.Difficulty.values().length];}
     private void finishTutorial(){host.getPreferences(Context.MODE_PRIVATE).edit().putBoolean("tutorialSeen",true).apply();if(tutorialFromStart)startRun();else{game.mode=Game.Mode.MENU;selection=0;}}
     private void nextTutorial(){if(tutorialPage>=5)finishTutorial();else tutorialPage++;}
@@ -325,7 +330,7 @@ final class GameView extends View {
             "Prawy analog celuje i strzela automatycznie. Unik [A] zapewnia krótki przyspieszony ruch i nietykalność; poczekaj na odnowienie. Możesz jednocześnie iść oraz atakować.",
             "Mury zatrzymują postać i pociski obu stron. Przepaści zatrzymują postać i wrogów, ale pociski przelatują nad nimi. Omijaj przeszkody środkowymi i zewnętrznymi przejściami.",
             "Kufry, kupiec i bossowie oferują artefakty zmieniające statystyki. Masz 6 slotów. Miecz, włócznia lub wybuchowy ostrzał zmieniają broń; tylko jedna transformacja broni może być aktywna. Wymień artefakt albo pozostaw obecny zestaw.",
-            "Bossowie mają różne fazy i ostrzeżenia: szarże, salwy, spirale, zielone pola i runiczne wiązki. Po walce wybierz nagrodę i dotknij portalu lub B. STAT/X pokazuje build, Start pauzuje. Śmierć kończy wyprawę.",
+            "Bossowie mają różne fazy i ostrzeżenia: szarże, salwy, spirale, zielone pola i runiczne wiązki. Po walce wybierz nagrodę i dotknij portalu lub B. Klasyk kończy się po pięciu piętrach; Bez końca trwa aż do śmierci. STAT/X pokazuje build, Start pauzuje.",
             "Za przeciwników i bossów zdobywasz EXP. Wyższa trudność daje mnożnik. Każdy poziom przyznaje punkt: wydaj go na statystykę lub odblokuj węzeł drzewka. Y otwiera rozwój; punkty nie przepadają, jeśli ich nie wydasz."
         };
         text(c,titles[tutorialPage],500,145,30,GOLD,true,true);
@@ -363,6 +368,7 @@ final class GameView extends View {
             case SETTINGS:
                 if(in(x,y,135,125,730,128))toggleAuto();else if(in(x,y,135,270,730,104))toggleSound();else if(in(x,y,330,477,340,55))back();break;
             case CLASSES:
+                if(in(x,y,505,15,265,44)){nextRunMode();break;}
                 if(in(x,y,786,15,186,44)){host.editName(heroName);break;}
                 if(in(x,y,24,526,155,51)){back();break;}
                 if(in(x,y,196,526,330,51)){nextDifficulty();break;}
@@ -449,6 +455,7 @@ final class GameView extends View {
             case KeyEvent.KEYCODE_BUTTON_B:controller=true;if(game.mode==Game.Mode.PLAY){game.interact();selection=0;}else back();return true;
             case KeyEvent.KEYCODE_BUTTON_START:controller=true;if(game.mode==Game.Mode.PLAY||game.mode==Game.Mode.PAUSE)pause();return true;
             case KeyEvent.KEYCODE_BUTTON_X:controller=true;if(game.mode==Game.Mode.PLAY)stats();return true;
+            case KeyEvent.KEYCODE_BUTTON_L1:controller=true;if(game.mode==Game.Mode.CLASSES)nextRunMode();return true;
             case KeyEvent.KEYCODE_BUTTON_Y:controller=true;if(game.mode==Game.Mode.CLASSES)nextDifficulty();else if(game.mode==Game.Mode.PLAY)openDevelopment();else if(game.mode==Game.Mode.DEVELOP){game.mode=Game.Mode.SKILLS;selection=0;}else if(game.mode==Game.Mode.SKILLS){game.mode=Game.Mode.DEVELOP;selection=0;}return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:if(game.mode!=Game.Mode.PLAY)nav(-1,0);else gmx=-1;return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT:if(game.mode!=Game.Mode.PLAY)nav(1,0);else gmx=1;return true;

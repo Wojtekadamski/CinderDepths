@@ -122,6 +122,23 @@ public final class CoreTest{
         g.start(Game.Hero.WARRIOR,"Loot",777);g.apply(Game.Relic.QUEEN_HEART);g.apply(Game.Relic.BLADE);g.x=200;g.y=200;Game.Enemy poisoned=new Game.Enemy(2,250,200,100,15,99);g.enemies.add(poisoned);g.swing(1,0);float poisonedHp=poisoned.hp;ok(poisoned.poisonTime>0,"queen poison on hit");g.enemyStep(poisoned,.05f);ok(poisoned.hp<poisonedHp,"queen damage over time");
         g.start(Game.Hero.WARRIOR,"Loot",777);g.apply(Game.Relic.ORACLE_STAR);g.attackCount=4;g.fireCd=0;g.x=100;g.y=200;Game.Enemy target=new Game.Enemy(2,230,200,100,15,99);g.enemies.add(target);g.step(.016f,0,0,1,0,false);ok(g.friendlyRays.size()==3&&target.hp<100,"oracle every fifth attack rays");
         target.hp=100;g.current.obstacles.add(new Game.Obstacle(150,160,50,80,Game.ObstacleType.WALL));g.oracleEcho(1,0);ok(target.hp==100,"oracle relic respects wall");
+        // Endless does not end at floor five; biomes and bosses cycle with escalating HP.
+        g.start(Game.Hero.WARRIOR,"Endless",543,Game.Difficulty.NORMAL,Game.RunMode.ENDLESS);
+        float firstBossHp=0,sixthBossHp=0;for(int f=1;f<=35;f++){
+            ok(g.floor==f&&g.biomeIndex()==(f-1)%5&&g.cycle()==1+(f-1)/5&&!g.isFinalFloor(),"endless progression and cycle");
+            ok(g.rooms.size()<=15,"bounded room count");
+            Game.Room br=g.rooms.stream().filter(r->r.type==Game.RoomType.BOSS).findFirst().orElseThrow();g.enter(br,2);
+            Game.Enemy boss=g.enemies.get(0);ok(boss.type==Game.FIRST_BOSS+(f-1)%5,"endless boss cycle");
+            if(f==1)firstBossHp=boss.hp;if(f==6)sixthBossHp=boss.hp;
+            boss.hp=0;g.step(.016f,0,0,0,0,false);ok(g.mode==Game.Mode.RELIC&&br.offers[0].ordinal()==Game.Relic.GOLEM_CORE.ordinal()+(f-1)%5,"endless unique loot cycle");
+            g.cancelOffer();if(g.mode==Game.Mode.DEVELOP)g.mode=Game.Mode.PLAY;g.interact();ok(g.mode!=Game.Mode.VICTORY&&g.floor==f+1,"no final floor");
+        }
+        ok(sixthBossHp>firstBossHp,"later cycle escalates");
+        g.floor=1000;g.generate();ok(g.rooms.size()==15&&g.biomeIndex()==4,"floor 1000 safe");
+        Game.Room late=g.rooms.stream().filter(r->r.type==Game.RoomType.BOSS).findFirst().orElseThrow();g.enter(late,2);ok(Float.isFinite(g.enemies.get(0).hp)&&g.enemies.get(0).type==10,"high floor boss finite");
+        g.start(Game.Hero.WARRIOR,"Endless",543,Game.Difficulty.HARD,Game.RunMode.ENDLESS);g.level=100;g.xp=0;g.gainXp(g.xpNeeded());ok(g.level==101&&g.points==1,"progression beyond level 100");
+        g.apply(Game.Relic.GOLEM_CORE);g.apply(Game.Relic.GOLEM_CORE);ok(g.inventory.size()==1,"unique bosses cannot duplicate in endless");
+        g.start(Game.Hero.WARRIOR,"Classic",543,Game.Difficulty.NORMAL);g.floor=Game.FLOORS;ok(g.isFinalFloor()&&g.runMode==Game.RunMode.CLASSIC,"classic still ends");
         System.out.println("PASS: "+checks+" assertions in 500 generated 5-floor runs, obstacles, difficulty, class, artifact capacity and combat checks");
     }
 }
