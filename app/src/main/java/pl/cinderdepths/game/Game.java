@@ -37,10 +37,16 @@ public final class Game {
         HEART("Ciepły kamień","+1 maks. HP i pełne leczenie",0),
         BLADE("Miecz popiołu","Zwarcie: szerokie cięcie, +65% DMG, wolniejsze tempo",3),
         SPEAR("Włócznia widmowa","Szybkie pociski, +2 przebicia; nieco wolniejsze tempo",4),
-        BLAST("Ładunek żaru","Wybuch obszarowy przy trafieniu; wolniejszy ostrzał",5);
+        BLAST("Ładunek żaru","Wybuch obszarowy przy trafieniu; wolniejszy ostrzał",5),
+        GOLEM_CORE("Rdzeń Golema","Unik wywołuje falę obrażeń w promieniu 72",6),
+        SENTINEL_PRISM("Pryzmat Strażnika","Co 4. atak: dodatkowy kryształ z 2 przebiciami",7),
+        ECLIPSE_EYE("Oko Zaćmienia","Trafienie krytyczne: +25% tempa na 3 s",8),
+        QUEEN_HEART("Serce Roju","Trafienia zatruwają wrogów na 2,5 s",9),
+        ORACLE_STAR("Gwiazda Wyroczni","Co 5. atak: trzy runiczne promienie",10);
         public final String name,description;public final int art;
         Relic(String n,String d,int a){name=n;description=d;art=a;}
         public boolean isWeapon(){return this==BLADE||this==SPEAR||this==BLAST;}
+        public boolean isBossExclusive(){return ordinal()>=GOLEM_CORE.ordinal();}
     }
     public enum Weapon { EMBER("POCISK"),BLADE("MIECZ"),SPEAR("WŁÓCZNIA"),BLAST("WYBUCH");public final String title;Weapon(String title){this.title=title;} }
     public enum Difficulty {
@@ -106,7 +112,7 @@ public final class Game {
         Room(int x,int y,int seed){this.x=x;this.y=y;this.seed=seed;}
     }
     public static final class Enemy {
-        public final int type;public float x,y,hp,maxHp,r,cool,slow,phase,flash,windup,turn=1,chargeX,chargeY,chargeTime;public int stage;
+        public final int type;public float x,y,hp,maxHp,r,cool,slow,phase,flash,windup,turn=1,chargeX,chargeY,chargeTime,poisonTime,poisonDamage;public int stage,attackIndex,pattern,volleyLeft,summons;public float volleyTimer,targetX,targetY;
         Enemy(int type,float x,float y,float hp,float r,float cool){this.type=type;this.x=x;this.y=y;this.hp=this.maxHp=hp;this.r=r;this.cool=cool;}
     }
     public static final class Shot {
@@ -114,6 +120,19 @@ public final class Game {
         public final Set<Enemy> hit=Collections.newSetFromMap(new IdentityHashMap<>());
         Shot(float x,float y,float vx,float vy,float ttl,float damage,float r,int pierce,boolean hostile,boolean crit,boolean slow){this.x=x;this.y=y;this.vx=vx;this.vy=vy;this.ttl=ttl;this.damage=damage;this.r=r;this.pierce=pierce;this.hostile=hostile;this.crit=crit;this.slow=slow;}
     }
+    public enum HazardType { POISON,BEAM }
+    public static final class Hazard {
+        public final HazardType type;public final float x,y,x2,y2,r;
+        public float warning,life;
+        Hazard(HazardType type,float x,float y,float x2,float y2,float radius,float warning,float life){this.type=type;this.x=x;this.y=y;this.x2=x2;this.y2=y2;r=radius;this.warning=warning;this.life=life;}
+        boolean touches(float px,float py,float radius){
+            if(type==HazardType.POISON)return distance(x,y,px,py)<r+radius;
+            float dx=x2-x,dy=y2-y,den=dx*dx+dy*dy;
+            float t=den<.0001f?0:clamp(((px-x)*dx+(py-y)*dy)/den,0,1);
+            return distance(px,py,x+t*dx,y+t*dy)<r+radius;
+        }
+    }
+    public static final class FriendlyRay {public final float x,y,x2,y2;public float life=.22f;FriendlyRay(float x,float y,float x2,float y2){this.x=x;this.y=y;this.x2=x2;this.y2=y2;}}
     public static final class Spark {
         public float x,y,vx,vy,life,max; public int color;
         Spark(float x,float y,float vx,float vy,float l,int c){this.x=x;this.y=y;this.vx=vx;this.vy=vy;life=max=l;color=c;}
@@ -122,9 +141,10 @@ public final class Game {
     public final ArrayList<Enemy> enemies=new ArrayList<>();
     public final ArrayList<Shot> shots=new ArrayList<>();
     public final ArrayList<Spark> sparks=new ArrayList<>();
+    public final ArrayList<Hazard> hazards=new ArrayList<>();public final ArrayList<FriendlyRay> friendlyRays=new ArrayList<>();
     public final EnumMap<Relic,Integer> relics=new EnumMap<>(Relic.class);
     public final ArrayList<Relic> inventory=new ArrayList<>();public static final int CAPACITY=6;
-    public Difficulty difficulty=Difficulty.NORMAL;public Relic pendingRelic;public Mode offerMode;public Weapon weapon=Weapon.EMBER;public int forcedReplaceSlot=-1;public float slashTime,slashX,slashY,blastTime,blastX,blastY;
+    public Difficulty difficulty=Difficulty.NORMAL;public Relic pendingRelic;public Mode offerMode;public Weapon weapon=Weapon.EMBER;public int forcedReplaceSlot=-1;public float slashTime,slashX,slashY,blastTime,blastX,blastY,blastRadius=52,eclipseBuff;public int attackCount;
     public int level=1,xp,points;public boolean levelPrompt,autoAttack;
     public final EnumMap<Stat,Integer> investments=new EnumMap<>(Stat.class);public final boolean[] skillUnlocked=new boolean[9];
     public Hero hero=Hero.SCOUT;public Mode mode=Mode.MENU;public Mode priorMode=Mode.PLAY;
@@ -140,7 +160,7 @@ public final class Game {
     public static float distance(float x,float y,float x2,float y2){return len(x-x2,y-y2);}
     public void start(Hero h,String name,long seed){start(h,name,seed,Difficulty.NORMAL);}
     public void start(Hero h,String name,long seed,Difficulty difficulty){
-        this.difficulty=difficulty;inventory.clear();pendingRelic=null;offerMode=null;weapon=Weapon.EMBER;forcedReplaceSlot=-1;slashTime=blastTime=0;level=1;xp=points=0;levelPrompt=false;investments.clear();Arrays.fill(skillUnlocked,false);
+        this.difficulty=difficulty;inventory.clear();pendingRelic=null;offerMode=null;weapon=Weapon.EMBER;forcedReplaceSlot=-1;slashTime=blastTime=eclipseBuff=0;attackCount=0;level=1;xp=points=0;levelPrompt=false;investments.clear();Arrays.fill(skillUnlocked,false);
         this.hero=h;this.name=name==null||name.trim().isEmpty()?"Wędrowiec":name.trim().substring(0,Math.min(18,name.trim().length()));runSeed=seed;rng=new Random(seed);
         floor=1;coins=kills=score=roomsCleared=0;elapsed=0;relics.clear();hp=maxHp=h.hp;damage=h.damage;speed=h.speed;rate=h.rate;guard=h.guard;crit=h.crit;
         pierce=h==Hero.MAGE?2:0;split=leech=0;slow=false;dashCooldown=h==Hero.SCOUT?1.8f:3;dashCd=0;shield=h==Hero.PALADIN;shieldCd=0;bardTime=0;invuln=0;event=0;
@@ -185,16 +205,17 @@ public final class Game {
         }return new float[]{px,py};
     }
     Relic[] offer(){
-        ArrayList<Relic> pool=new ArrayList<>(Arrays.asList(Relic.values()));Collections.shuffle(pool,rng);
+        ArrayList<Relic> pool=new ArrayList<>(Arrays.asList(Relic.values()));pool.removeIf(Relic::isBossExclusive);Collections.shuffle(pool,rng);
         return new Relic[]{pool.get(0),pool.get(1),pool.get(2)};
     }
     Relic[] bossOffer(){
-        ArrayList<Relic> pool=new ArrayList<>(Arrays.asList(Relic.values()));pool.removeIf(Relic::isWeapon);Collections.shuffle(pool,rng);
+        ArrayList<Relic> pool=new ArrayList<>(Arrays.asList(Relic.values()));pool.removeIf(r->r.isWeapon()||r.isBossExclusive());Collections.shuffle(pool,rng);
         ArrayList<Relic> weapons=new ArrayList<>(Arrays.asList(Relic.BLADE,Relic.SPEAR,Relic.BLAST));weapons.removeIf(inventory::contains);Collections.shuffle(weapons,rng);
-        return new Relic[]{pool.get(0),pool.get(1),weapons.isEmpty()?Relic.BLADE:weapons.get(0)};
+        Relic unique=new Relic[]{Relic.GOLEM_CORE,Relic.SENTINEL_PRISM,Relic.ECLIPSE_EYE,Relic.QUEEN_HEART,Relic.ORACLE_STAR}[floor-1];
+        return new Relic[]{unique,pool.get(0),weapons.isEmpty()?Relic.BLADE:weapons.get(0)};
     }
     public void enter(Room room,int from){
-        current=room;current.seen=true;enemies.clear();shots.clear();sparks.clear();roomLock=.4f;fireCd=.18f;dashTime=0;hitFlash=0;slashTime=blastTime=0;
+        current=room;current.seen=true;enemies.clear();shots.clear();sparks.clear();hazards.clear();friendlyRays.clear();roomLock=.4f;fireCd=.18f;dashTime=0;hitFlash=0;slashTime=blastTime=0;
         x=W/2;y=H/2;
         if(from==0)y=35;else if(from==1)x=W-35;else if(from==2)y=H-35;else if(from==3)x=35;
         if(!room.cleared){
@@ -274,6 +295,7 @@ public final class Game {
                 case BLADE:weapon=Weapon.BLADE;break;
                 case SPEAR:weapon=Weapon.SPEAR;break;
                 case BLAST:weapon=Weapon.BLAST;break;
+                case GOLEM_CORE:case SENTINEL_PRISM:case ECLIPSE_EYE:case QUEEN_HEART:case ORACLE_STAR:break;
             }
         }
         maxHp+=investments.getOrDefault(Stat.HEALTH,0);
@@ -293,10 +315,12 @@ public final class Game {
             case MAGE:if(skillUnlocked[6])pierce=Math.min(6,pierce+1);if(skillUnlocked[7])slow=true;if(skillUnlocked[8]){damage+=6;rate+=.60f;}break;
             default:break;
         }
+        if(!hasRelic(Relic.ECLIPSE_EYE))eclipseBuff=0;
         if(weapon==Weapon.SPEAR)pierce=Math.min(8,pierce+2);guard=Math.min(.60f,guard);crit=Math.min(.85f,crit);rate=Math.min(12f,rate);
         hp=Math.min(maxHp,oldHp+(newItem==Relic.SEED?2:0));
         if(newItem==Relic.HEART)hp=maxHp;
     }
+    public boolean hasRelic(Relic r){return relics.containsKey(r);}
     public int xpNeeded(){int n=level-1;return 60+35*n+5*n*n;}
     public int xpFor(int type){int base=isBoss(type)?110+floor*30:new int[]{14,19,24,28,30,18}[Math.max(0,Math.min(type,5))]+floor*2;return Math.round(base*difficulty.xp);}
     public void gainXp(int amount){
@@ -317,7 +341,7 @@ public final class Game {
     }
     public boolean rageActive(){return hero==Hero.BERSERKER&&hp<=(skillUnlocked[6]?.65f:.50f)*maxHp;}
     public float attackDamage(){return damage*(rageActive()?(skillUnlocked[7]?1.85f:1.5f):1)*(weapon==Weapon.BLADE?1.65f:weapon==Weapon.BLAST?.85f:weapon==Weapon.SPEAR?.95f:1);}
-    public float attackRate(){return Math.min(12f,rate*(rageActive()?(skillUnlocked[7]?1.45f:1.3f):1)*(hero==Hero.BARD&&bardTime>0?(skillUnlocked[7]?1.45f:1.25f):1)*(weapon==Weapon.BLADE?.70f:weapon==Weapon.BLAST?.72f:weapon==Weapon.SPEAR?.9f:1));}
+    public float attackRate(){return Math.min(12f,rate*(rageActive()?(skillUnlocked[7]?1.45f:1.3f):1)*(hero==Hero.BARD&&bardTime>0?(skillUnlocked[7]?1.45f:1.25f):1)*(weapon==Weapon.BLADE?.70f:weapon==Weapon.BLAST?.72f:weapon==Weapon.SPEAR?.9f:1)*(eclipseBuff>0?1.25f:1));}
     /** Optional assistance is deliberately disabled in Nightmare, regardless of preference. */
     public boolean autoAttackAvailable(){return autoAttack&&difficulty!=Difficulty.NIGHTMARE;}
     public Enemy autoTarget(){
@@ -330,12 +354,13 @@ public final class Game {
     }
     public void step(float dt,float mx,float my,float ax,float ay,boolean dash){
         if(mode!=Mode.PLAY)return;
-        dt=clamp(dt,0,.05f);elapsed+=dt;roomLock=Math.max(0,roomLock-dt);fireCd-=dt;dashCd=Math.max(0,dashCd-dt);dashTime=Math.max(0,dashTime-dt);invuln=Math.max(0,invuln-dt);hitFlash=Math.max(0,hitFlash-dt);bardTime=Math.max(0,bardTime-dt);slashTime=Math.max(0,slashTime-dt);blastTime=Math.max(0,blastTime-dt);
+        dt=clamp(dt,0,.05f);elapsed+=dt;roomLock=Math.max(0,roomLock-dt);fireCd-=dt;dashCd=Math.max(0,dashCd-dt);dashTime=Math.max(0,dashTime-dt);invuln=Math.max(0,invuln-dt);hitFlash=Math.max(0,hitFlash-dt);bardTime=Math.max(0,bardTime-dt);slashTime=Math.max(0,slashTime-dt);blastTime=Math.max(0,blastTime-dt);eclipseBuff=Math.max(0,eclipseBuff-dt);
+        for(int i=friendlyRays.size()-1;i>=0;i--){FriendlyRay ray=friendlyRays.get(i);ray.life-=dt;if(ray.life<=0)friendlyRays.remove(i);}
         if(hero==Hero.PALADIN&&!shield){shieldCd-=dt;if(shieldCd<=0)shield=true;}
         float ml=len(mx,my),al=len(ax,ay);
         if(al<=.2f){Enemy target=autoTarget();if(target!=null){ax=target.x-x;ay=target.y-y;al=len(ax,ay);}}
         if(ml>1){mx/=ml;my/=ml;} if(al>.2f){aimX=ax/al;aimY=ay/al;}
-        if(dash&&dashCd<=0){dashCd=dashCooldown;dashTime=.19f;invuln=Math.max(invuln,.23f);event=3;}
+        if(dash&&dashCd<=0){dashCd=dashCooldown;dashTime=.19f;invuln=Math.max(invuln,.23f);if(hasRelic(Relic.GOLEM_CORE))pulse(x,y,72,damage*.85f);event=3;}
         if(dashTime>0&&ml<.15f){mx=aimX;my=aimY;}
         float v=speed*(dashTime>0?3.5f:1);
         float[] moved=move(x,y,mx*v*dt,my*v*dt,R);x=moved[0];y=moved[1];
@@ -349,10 +374,13 @@ public final class Game {
         }
         x=clamp(x,R,W-R);y=clamp(y,R,H-R);
         if(al>.2f&&fireCd<=0){
-            fireCd=1/Math.min(12,attackRate());
-            if(weapon==Weapon.BLADE)swing(aimX,aimY);else{fire(aimX,aimY,0);for(int i=1;i<=split;i++){fire(aimX,aimY,.16f*i);fire(aimX,aimY,-.16f*i);}}event=1;
+            fireCd=1/Math.min(12,attackRate());attackCount++;
+            if(weapon==Weapon.BLADE)swing(aimX,aimY);else{fire(aimX,aimY,0);for(int i=1;i<=split;i++){fire(aimX,aimY,.16f*i);fire(aimX,aimY,-.16f*i);}}
+            if(hasRelic(Relic.SENTINEL_PRISM)&&attackCount%4==0)sentinelEcho(aimX,aimY);
+            if(hasRelic(Relic.ORACLE_STAR)&&attackCount%5==0)oracleEcho(aimX,aimY);event=1;
         }
         for(int i=0,original=enemies.size();i<original;i++)enemyStep(enemies.get(i),dt);
+        updateHazards(dt);
         for(int i=shots.size()-1;i>=0;i--){
             Shot s=shots.get(i);float px=s.x,py=s.y;s.x+=s.vx*dt;s.y+=s.vy*dt;s.ttl-=dt;
             boolean hitWall=wallHit(px,py,s.x,s.y,s.r);
@@ -360,7 +388,7 @@ public final class Game {
             if(!remove&&s.hostile&&distance(x,y,s.x,s.y)<R+s.r){hurt();remove=true;}
             if(!remove&&!s.hostile){
                 for(Enemy e:enemies)if(e.hp>0&&!s.hit.contains(e)&&distance(e.x,e.y,s.x,s.y)<e.r+s.r){
-                    e.hp-=s.damage;e.flash=.11f;if(s.slow)e.slow=1.6f;s.hit.add(e);burst(s.x,s.y,s.crit?0xffffe8a3:0xffff9855,5);
+                    e.hp-=s.damage;e.flash=.11f;if(s.slow)e.slow=1.6f;onPlayerHit(e,s.crit);s.hit.add(e);burst(s.x,s.y,s.crit?0xffffe8a3:0xffff9855,5);
                     if(s.explosive||s.pierce--<=0){remove=true;break;}
                 }
             }
@@ -375,7 +403,7 @@ public final class Game {
             }
         }
         if(enemies.isEmpty()&&!current.cleared){
-            current.cleared=true;roomsCleared++;if(skillUnlocked[2]&&roomsCleared%4==0)hp=Math.min(maxHp,hp+1);if(hero==Hero.PALADIN&&skillUnlocked[7]){shield=true;shieldCd=0;}coins+=current.type==RoomType.BOSS?7:2;score+=50;shots.removeIf(s->s.hostile);
+            current.cleared=true;roomsCleared++;if(skillUnlocked[2]&&roomsCleared%4==0)hp=Math.min(maxHp,hp+1);if(hero==Hero.PALADIN&&skillUnlocked[7]){shield=true;shieldCd=0;}coins+=current.type==RoomType.BOSS?7:2;score+=50;shots.removeIf(s->s.hostile);hazards.clear();
             if(current.type==RoomType.BOSS||rng.nextFloat()<.24f){hp=Math.min(maxHp,hp+1);}event=4;
             if(current.type==RoomType.BOSS){current.offers=bossOffer();current.taken=false;mode=Mode.RELIC;}
         }
@@ -390,15 +418,38 @@ public final class Game {
             float ex=e.x-x,ey=e.y-y,dist=Math.max(.01f,len(ex,ey));
             float arc=.50f-split*.17f;
             if(e.hp>0&&dist<=78+e.r&&(ex*dx+ey*dy)/dist>=arc&&!wallHit(x,y,e.x,e.y,2)){
-                e.hp-=d;e.flash=.12f;if(slow)e.slow=1.6f;burst(e.x,e.y,critical?0xffffeb9c:0xffff9855,8);
+                e.hp-=d;e.flash=.12f;if(slow)e.slow=1.6f;onPlayerHit(e,critical);burst(e.x,e.y,critical?0xffffeb9c:0xffff9855,8);
             }
         }
         burst(x+dx*45,y+dy*45,0xffffb85f,7);
     }
-    void explode(float xx,float yy,float d){
-        blastTime=.25f;blastX=xx;blastY=yy;burst(xx,yy,0xffff7845,20);
-        for(Enemy e:enemies)if(e.hp>0&&distance(e.x,e.y,xx,yy)<52+e.r&&!wallHit(xx,yy,e.x,e.y,0)){
-            e.hp-=d;e.flash=.13f;
+    void onPlayerHit(Enemy e,boolean critical){
+        if(critical&&hasRelic(Relic.ECLIPSE_EYE))eclipseBuff=3;
+        if(hasRelic(Relic.QUEEN_HEART)&&e.hp>0){e.poisonTime=2.5f;e.poisonDamage=Math.max(3,damage*.24f);}
+    }
+    void pulse(float xx,float yy,float radius,float d){
+        blastTime=.25f;blastX=xx;blastY=yy;blastRadius=radius;burst(xx,yy,0xffff7845,20);
+        for(Enemy e:enemies)if(e.hp>0&&distance(e.x,e.y,xx,yy)<radius+e.r&&!wallHit(xx,yy,e.x,e.y,0)){
+            e.hp-=d;e.flash=.13f;onPlayerHit(e,false);
+        }
+    }
+    void explode(float xx,float yy,float d){pulse(xx,yy,52,d);}
+    void sentinelEcho(float dx,float dy){
+        if(shots.size()>=220)return;
+        Shot shard=new Shot(x+dx*17,y+dy*17,dx*650,dy*650,1.3f,damage*.65f,5,2,false,false,slow);shard.spear=true;shots.add(shard);
+    }
+    void oracleEcho(float dx,float dy){
+        float central=(float)Math.atan2(dy,dx);
+        Set<Enemy> hit=Collections.newSetFromMap(new IdentityHashMap<>());
+        for(int j=-1;j<=1;j++){
+            float a=central+j*.42f,ux=(float)Math.cos(a),uy=(float)Math.sin(a),xx=x,yy=y;
+            for(float travel=6;travel<=208;travel+=6){
+                float tx=x+ux*travel,ty=y+uy*travel;
+                if(tx<0||tx>W||ty<0||ty>H||wallHit(xx,yy,tx,ty,3))break;xx=tx;yy=ty;
+            }
+            friendlyRays.add(new FriendlyRay(x,y,xx,yy));
+            Hazard ray=new Hazard(HazardType.BEAM,x,y,xx,yy,8,0,0);
+            for(Enemy e:enemies)if(e.hp>0&&ray.touches(e.x,e.y,e.r)&&hit.add(e)){e.hp-=damage*.70f;e.flash=.14f;onPlayerHit(e,false);}
         }
     }
     void fire(float dx,float dy,float angle){
@@ -411,9 +462,10 @@ public final class Game {
     }
     void enemyStep(Enemy e,float dt){
         if(e.hp<=0)return;
+        if(e.poisonTime>0){float t=Math.min(dt,e.poisonTime);e.poisonTime-=t;e.hp-=e.poisonDamage*t;if(e.hp<=0)return;}
         e.flash=Math.max(0,e.flash-dt);e.slow=Math.max(0,e.slow-dt);e.cool-=dt;e.phase+=dt;
         float dx=x-e.x,dy=y-e.y,d=Math.max(.01f,len(dx,dy)),nx=dx/d,ny=dy/d;
-        float scale=(e.slow>0?.60f:1)*difficulty.speed;float v=0;
+        float scale=(e.slow>0?.60f:1)*difficulty.speed;float v=0;boolean wasCharging=e.chargeTime>0;
         if(e.type==0)v=94+floor*7;
         if(e.type==1)v=d>180?68:(d<100?-45:0);
         if(e.type==2)v=d>265?36:0;
@@ -423,12 +475,10 @@ public final class Game {
         if(isBoss(e.type)){
             int stage=e.hp<e.maxHp/3?2:e.hp<e.maxHp*2/3?1:0;
             if(stage>e.stage){e.stage=stage;e.cool=Math.min(e.cool,.35f);burst(e.x,e.y,0xffff9955,20);
-                if(e.type==FIRST_BOSS+3&&enemies.size()<5){
-                    for(int i=0;i<2;i++){float sx=i==0?42:W-42,sy=H/2;
-                        if(distance(sx,sy,x,y)>90&&!blocked(sx,sy,19))enemies.add(new Enemy(i==0?0:5,sx,sy,44*difficulty.hp,15,1.5f));}
-                }
+                if(e.type==FIRST_BOSS+3)spawnBrood(e,2);
             }
-            v=54+floor*7+stage*18;if(e.windup>0)v*=.30f;
+            v=54+floor*7+stage*18;if(e.windup>0)v*=.18f;
+            if(e.type==FIRST_BOSS&&e.chargeTime>0){e.chargeTime-=dt;nx=e.chargeX;ny=e.chargeY;v=365+stage*35;}
         }
         float vx=nx*v*scale*dt,vy=ny*v*scale*dt;
         float[] moved=move(e.x,e.y,vx,vy,e.r);
@@ -447,17 +497,108 @@ public final class Game {
             if(e.windup>0){e.windup-=dt;if(e.windup<=0){enemyShot(e,e.chargeX,e.chargeY,340,0);e.cool=2.7f*difficulty.period;}}
             else if(e.cool<0){e.windup=.48f;e.chargeX=nx;e.chargeY=ny;}
         }else if(isBoss(e.type)){
-            if(e.windup>0){
-                e.windup-=dt;if(e.windup<=0){
-                    int boss=e.type-FIRST_BOSS,n=9+boss+e.stage*3;
-                    for(int j=0;j<n;j++){float a=(float)(j*2*Math.PI/n+e.phase*(boss==2?1.1:.58));enemyShot(e,(float)Math.cos(a),(float)Math.sin(a),175+floor*15+e.stage*15,0);}
-                    for(int j=-e.stage-1;j<=e.stage+1;j++)enemyShot(e,nx,ny,235+e.stage*20,j*.16f);
-                    if(boss==4&&e.stage>0)for(int j=0;j<7;j++){float a=(float)(j*2*Math.PI/7+e.phase*.9+.45);enemyShot(e,(float)Math.cos(a),(float)Math.sin(a),130,0);}
-                    e.cool=Math.max(.48f,(1.78f-floor*.13f-e.stage*.25f)*difficulty.period);
-                }
-            }else if(e.cool<0)e.windup=.34f;
+            bossUpdate(e,nx,ny,dt,wasCharging);
         }
         if(distance(x,y,e.x,e.y)<R+e.r){hurt();float[] push=move(e.x,e.y,-nx*20,-ny*20,e.r);e.x=clamp(push[0],e.r,W-e.r);e.y=clamp(push[1],e.r,H-e.r);}
+    }
+    void updateHazards(float dt){
+        for(int i=hazards.size()-1;i>=0;i--){
+            Hazard h=hazards.get(i);
+            if(h.warning>0){h.warning-=dt;continue;}
+            h.life-=dt;if(h.life<=0){hazards.remove(i);continue;}
+            if(h.touches(x,y,R))hurt();
+        }
+    }
+    public String bossAttackName(Enemy e){
+        if(!isBoss(e.type))return "";
+        return switch(e.type-FIRST_BOSS){
+            case 0->e.pattern==0?"FALA UDERZENIOWA":"SZARŻA";
+            case 1->e.pattern==0?"SALWA KRYSZTAŁÓW":"SERIA KRYSZTAŁOWA";
+            case 2->e.pattern==0?"WIR POPIOŁU":"PULSUJĄCA SPIRALA";
+            case 3->e.pattern==0?"TOKSYCZNE POLA":"PRZYWOŁANIE ROJU";
+            default->e.pattern==0?"WIĄZKI KRZYŻOWE":e.pattern==1?"WIĄZKI UKOŚNE":"PIERŚCIEŃ WYROCZNI";
+        };
+    }
+    void bossUpdate(Enemy e,float nx,float ny,float dt,boolean wasCharging){
+        int boss=e.type-FIRST_BOSS;
+        if(boss==0&&wasCharging&&e.chargeTime<=0&&e.stage>0)radial(e,7+2*e.stage,170+20*e.stage,e.phase*.6f,-1,0);
+        if(e.volleyLeft>0){
+            e.volleyTimer-=dt;
+            if(e.volleyTimer<=0){bossVolley(e);e.volleyLeft--;e.volleyTimer=boss==2?.21f:.23f;}
+            if(e.volleyLeft>0)return;
+        }
+        if(e.windup>0){e.windup-=dt;if(e.windup<=0)finishBossAttack(e);return;}
+        if(e.chargeTime>0||e.cool>=0)return;
+        e.pattern=e.attackIndex++%(boss==4?3:2);e.chargeX=nx;e.chargeY=ny;e.targetX=x;e.targetY=y;
+        e.windup=boss==0&&e.pattern==1?.58f:boss==4&&e.pattern<2?.78f:boss==3&&e.pattern==0?.58f:.44f;
+        if(boss==4&&e.pattern<2){
+            float offset=e.pattern==0?0:(float)Math.PI/4;
+            int rays=e.stage==2?8:4;
+            for(int j=0;j<rays;j++){float a=offset+(float)(j*2*Math.PI/rays);addBeam(e.x,e.y,a,e.windup,.30f);}
+        }else if(boss==3&&e.pattern==0){
+            int pools=2+e.stage;
+            for(int j=0;j<pools;j++){float a=(float)(j*2*Math.PI/pools+e.phase);float radius=j==0?0:74+e.stage*10;
+                float px=clamp(x+(float)Math.cos(a)*radius,36,W-36),py=clamp(y+(float)Math.sin(a)*radius,36,H-36);
+                if(!blocked(px,py,12))hazards.add(new Hazard(HazardType.POISON,px,py,px,py,29+e.stage*5,e.windup,2.1f+e.stage*.25f));
+            }
+        }
+    }
+    void finishBossAttack(Enemy e){
+        int boss=e.type-FIRST_BOSS,phase=e.stage;
+        switch(boss){
+            case 0:
+                if(e.pattern==0)radial(e,10+phase*3,180+phase*24,e.phase*.4f,-1,0);
+                else{e.chargeTime=.54f+phase*.06f;burst(e.x,e.y,0xffffa45c,18);}
+                e.cool=(2.05f-phase*.20f)*difficulty.period;break;
+            case 1:
+                if(e.pattern==0){fan(e,e.chargeX,e.chargeY,260+phase*20,3+phase,.17f);}
+                else{e.volleyLeft=3+phase;e.volleyTimer=0;}
+                e.cool=(1.74f-phase*.18f)*difficulty.period;break;
+            case 2:
+                e.volleyLeft=(e.pattern==0?4:5)+phase;e.volleyTimer=0;e.cool=(1.55f-phase*.14f)*difficulty.period;break;
+            case 3:
+                if(e.pattern==0){fan(e,e.chargeX,e.chargeY,170+phase*16,2+phase,.23f);}
+                else{spawnBrood(e,1+phase/2);radial(e,8+phase*2,160+phase*12,e.phase*.55f,1,1);}
+                e.cool=(1.92f-phase*.18f)*difficulty.period;break;
+            default:
+                if(e.pattern<2){fan(e,e.chargeX,e.chargeY,240+phase*18,1+phase,.18f);}
+                else{radial(e,14+phase*2,210+phase*18,e.phase*.8f,3,2);fan(e,e.chargeX,e.chargeY,270,phase+1,.20f);}
+                e.cool=(1.62f-phase*.16f)*difficulty.period;break;
+        }
+    }
+    void bossVolley(Enemy e){
+        if(e.type==FIRST_BOSS+1){
+            float spread=(e.volleyLeft%2==0?.18f:-.18f);float c=(float)Math.cos(spread),s=(float)Math.sin(spread);
+            fan(e,e.chargeX*c-e.chargeY*s,e.chargeX*s+e.chargeY*c,280+e.stage*15,1+e.stage,.15f);
+        }else if(e.type==FIRST_BOSS+2){
+            int n=(e.pattern==0?12:9)+e.stage*3;
+            float angle=(float)(e.phase*1.35+e.volleyLeft*.31);
+            radial(e,n,170+e.stage*19,angle,(e.volleyLeft*2)%n,e.pattern==0?2:1);
+        }
+    }
+    void fan(Enemy e,float dx,float dy,float speed,int half,float spacing){for(int j=-half;j<=half;j++)enemyShot(e,dx,dy,speed,j*spacing);}
+    void radial(Enemy e,int n,float speed,float offset,int gap,int gapSize){
+        for(int j=0;j<n;j++){if(gap>=0&&((j-gap+n)%n)<gapSize)continue;float a=offset+(float)(j*2*Math.PI/n);enemyShot(e,(float)Math.cos(a),(float)Math.sin(a),speed,0);}
+    }
+    void spawnBrood(Enemy queen,int requested){
+        for(int i=0;i<requested&&queen.summons<6&&enemies.size()<6;i++){
+            boolean placed=false;
+            for(int trySlot=0;trySlot<4&&!placed;trySlot++){
+                int k=(queen.summons+trySlot)%4;float sx=k<2?42:W-42,sy=k%2==0?H*.28f:H*.72f;
+                if(distance(sx,sy,x,y)>100&&!blocked(sx,sy,19)){
+                    enemies.add(new Enemy(queen.summons%2==0?0:5,sx,sy,44*difficulty.hp,15,1.5f));queen.summons++;placed=true;
+                }
+            }if(!placed)break;
+        }
+    }
+    void addBeam(float xx,float yy,float angle,float warn,float life){
+        float dx=(float)Math.cos(angle),dy=(float)Math.sin(angle),endX=xx,endY=yy;
+        for(float travel=6;travel<Math.max(W,H)*1.5f;travel+=6){
+            float tx=xx+dx*travel,ty=yy+dy*travel;
+            if(tx<0||tx>W||ty<0||ty>H||wallHit(endX,endY,tx,ty,4))break;
+            endX=tx;endY=ty;
+        }
+        if(distance(xx,yy,endX,endY)>12)hazards.add(new Hazard(HazardType.BEAM,xx,yy,endX,endY,9,warn,life));
     }
     void enemyShot(Enemy e,float dx,float dy,float speed,float angle){
         if(shots.size()>220)return;float c=(float)Math.cos(angle),s=(float)Math.sin(angle);

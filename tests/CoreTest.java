@@ -25,7 +25,7 @@ public final class CoreTest{
                 ok(g.rooms.stream().filter(r->r.type==Game.RoomType.SHOP).count()==1,"shop");
                 Game.Room boss=g.rooms.stream().filter(r->r.type==Game.RoomType.BOSS).findFirst().orElseThrow();
                 g.enter(boss,2);ok(g.enemies.size()==1&&g.enemies.get(0).type==Game.FIRST_BOSS+f-1,"boss type");
-                g.enemies.get(0).hp=0;g.step(.016f,0,0,0,0,false);ok(boss.cleared&&g.mode==Game.Mode.RELIC&&boss.offers.length==3&&boss.offers[2].isWeapon(),"boss drops artifact");
+                g.enemies.get(0).hp=0;g.step(.016f,0,0,0,0,false);ok(boss.cleared&&g.mode==Game.Mode.RELIC&&boss.offers.length==3&&boss.offers[2].isWeapon()&&boss.offers[0].isBossExclusive()&&boss.offers[0].ordinal()==Game.Relic.GOLEM_CORE.ordinal()+f-1,"boss drops artifact");
                 g.chooseRelic(0);ok(boss.taken&&g.inventory.size()==f,"boss loot");
                 if(g.mode==Game.Mode.DEVELOP){ok(g.points>0,"boss level point");g.mode=Game.Mode.PLAY;}
                 g.interact();ok(f==Game.FLOORS?g.mode==Game.Mode.VICTORY:g.floor==f+1,"next floor/victory");
@@ -100,6 +100,28 @@ public final class CoreTest{
         g.enemies.get(0).hp=100;g.current.obstacles.add(new Game.Obstacle(133,75,5,50,Game.ObstacleType.WALL));g.explode(120,100,14);ok(g.enemies.get(0).hp==100,"blast cannot go through wall");
         g.fire(1,0,0);ok(g.shots.get(0).explosive,"explosive projectile");g.apply(Game.Relic.BLADE);ok(g.weapon==Game.Weapon.BLAST&&g.inventory.size()==1,"no simultaneous weapon modes");
         boolean[] seen=new boolean[Game.FIRST_BOSS];for(int seed=0;seed<100;seed++){g.start(Game.Hero.WARRIOR,"Enemies",seed);g.floor=Game.FLOORS;g.generate();for(Game.Room rr:g.rooms)if(rr.type==Game.RoomType.FIGHT){g.mode=Game.Mode.PLAY;g.enter(rr,2);for(Game.Enemy e:g.enemies){ok(!Game.isBoss(e.type),"regular enemies not bosses");seen[e.type]=true;}}}for(boolean present:seen)ok(present,"all six enemy types generated");
+        // A different signature attack for each boss, including telegraphed hazards.
+        for(int b=0;b<Game.FLOORS;b++){
+            g.start(Game.Hero.WARRIOR,"Boss",31,Game.Difficulty.NORMAL);g.floor=b+1;g.generate();
+            Game.Room br=g.rooms.stream().filter(r->r.type==Game.RoomType.BOSS).findFirst().orElseThrow();g.enter(br,2);br.obstacles.clear();
+            Game.Enemy boss=g.enemies.get(0);g.x=100;g.y=200;g.hp=g.maxHp=30;boss.cool=-1;boss.windup=0;g.bossUpdate(boss,-1,0,.01f,false);
+            ok(boss.windup>0&&!g.bossAttackName(boss).isEmpty(),"boss warning "+b);
+            if(b==0){ok(g.bossAttackName(boss).equals("FALA UDERZENIOWA"),"golem quake");g.finishBossAttack(boss);ok(g.shots.size()>=10,"quake radial");boss.windup=0;boss.cool=-1;g.bossUpdate(boss,-1,0,.01f,false);ok(boss.pattern==1,"golem alternates charge");g.finishBossAttack(boss);ok(boss.chargeTime>0,"golem charge");}
+            if(b==1){g.finishBossAttack(boss);ok(g.shots.size()>=7&&g.shots.stream().allMatch(sh->sh.vx<0),"sentinel aimed fan");boss.windup=0;boss.cool=-1;g.bossUpdate(boss,-1,0,.01f,false);g.finishBossAttack(boss);ok(boss.volleyLeft>=3,"sentinel repeat volleys");}
+            if(b==2){g.finishBossAttack(boss);ok(boss.volleyLeft>=4,"eclipse spiral wave queue");g.bossVolley(boss);ok(g.shots.size()>0&&g.shots.size()<12,"eclipse ring with a gap");}
+            if(b==3){ok(g.hazards.stream().anyMatch(hz->hz.type==Game.HazardType.POISON&&hz.warning>0),"queen telegraphed poison");int hp0=g.hp;g.updateHazards(.1f);ok(g.hp==hp0,"poison not active during warning");g.updateHazards(1f);g.updateHazards(.05f);ok(g.hp<hp0||g.invuln>0,"poison becomes active");boss.windup=0;boss.cool=-1;g.bossUpdate(boss,-1,0,.01f,false);g.finishBossAttack(boss);ok(boss.summons>0&&g.enemies.size()>1,"queen brood");for(int k=0;k<12;k++){g.enemies.removeIf(e->!Game.isBoss(e.type));g.spawnBrood(boss,2);}ok(boss.summons<=6,"no endless XP summons");}
+            if(b==4){ok(g.hazards.size()==4&&g.hazards.stream().allMatch(hz->hz.type==Game.HazardType.BEAM&&hz.warning>0),"oracle cross beams");g.hazards.clear();br.obstacles.add(new Game.Obstacle(boss.x+50,boss.y-30,65,60,Game.ObstacleType.WALL));g.addBeam(boss.x,boss.y,0,.7f,.3f);ok(g.hazards.size()==1&&g.hazards.get(0).x2<boss.x+50,"walls stop oracle beams");Game.Hazard hz=g.hazards.get(0);g.x=(hz.x+hz.x2)/2;g.y=hz.y;g.invuln=0;int hp0=g.hp;g.updateHazards(.2f);ok(g.hp==hp0,"beam warning safe");g.updateHazards(1);g.updateHazards(.02f);ok(g.hp<hp0||g.invuln>0,"beam active hit");}
+            g.enter(g.rooms.get(0),-1);ok(g.hazards.isEmpty(),"no hazards across rooms");
+        }
+        // Exclusivity and distinct mechanical effects for five guaranteed boss relics.
+        g.start(Game.Hero.WARRIOR,"Loot",777);
+        for(int k=0;k<100;k++){for(Game.Relic r:g.offer())ok(!r.isBossExclusive(),"normal loot never boss exclusive");}
+        g.x=200;g.y=200;g.current.obstacles.clear();g.apply(Game.Relic.GOLEM_CORE);Game.Enemy near=new Game.Enemy(2,240,200,100,15,99);g.enemies.add(near);g.step(.016f,0,0,0,0,true);ok(near.hp<100&&g.blastRadius==72,"golem dash wave");
+        g.start(Game.Hero.WARRIOR,"Loot",777);g.apply(Game.Relic.SENTINEL_PRISM);g.attackCount=3;g.fireCd=0;g.step(.016f,0,0,1,0,false);ok(g.shots.size()==2&&g.shots.stream().anyMatch(sh->sh.spear&&sh.pierce==2),"sentinel every fourth attack");
+        g.start(Game.Hero.WARRIOR,"Loot",777);g.apply(Game.Relic.ECLIPSE_EYE);g.apply(Game.Relic.BLADE);g.crit=1;g.x=200;g.y=200;g.enemies.add(new Game.Enemy(2,250,200,100,15,99));float before=g.attackRate();g.swing(1,0);ok(g.eclipseBuff==3&&g.attackRate()>before,"eclipse critical buff");
+        g.start(Game.Hero.WARRIOR,"Loot",777);g.apply(Game.Relic.QUEEN_HEART);g.apply(Game.Relic.BLADE);g.x=200;g.y=200;Game.Enemy poisoned=new Game.Enemy(2,250,200,100,15,99);g.enemies.add(poisoned);g.swing(1,0);float poisonedHp=poisoned.hp;ok(poisoned.poisonTime>0,"queen poison on hit");g.enemyStep(poisoned,.05f);ok(poisoned.hp<poisonedHp,"queen damage over time");
+        g.start(Game.Hero.WARRIOR,"Loot",777);g.apply(Game.Relic.ORACLE_STAR);g.attackCount=4;g.fireCd=0;g.x=100;g.y=200;Game.Enemy target=new Game.Enemy(2,230,200,100,15,99);g.enemies.add(target);g.step(.016f,0,0,1,0,false);ok(g.friendlyRays.size()==3&&target.hp<100,"oracle every fifth attack rays");
+        target.hp=100;g.current.obstacles.add(new Game.Obstacle(150,160,50,80,Game.ObstacleType.WALL));g.oracleEcho(1,0);ok(target.hp==100,"oracle relic respects wall");
         System.out.println("PASS: "+checks+" assertions in 500 generated 5-floor runs, obstacles, difficulty, class, artifact capacity and combat checks");
     }
 }
