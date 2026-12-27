@@ -1,6 +1,6 @@
 # Cinder Depths
 
-Oryginalny, natywny dungeon crawler roguelike na Androida. Wersja **0.1.1-alpha**.
+Oryginalny, natywny dungeon crawler roguelike na Androida. Wersja **0.2.0-alpha**.
 
 ## Uruchomienie
 1. Otwórz Android Studio → **Get from VCS** → `https://github.com/Wojtekadamski/CinderDepths.git`.
@@ -12,14 +12,14 @@ APK dostępne w [Releases](https://github.com/Wojtekadamski/CinderDepths/release
 
 ## Sterowanie
 - Poziomo, dwa wirtualne analogi: lewy ruch, prawy kierunek ataku. Unik osobno.
-- Kontroler Android: lewy analog ruch, prawy atak, A unik/wybór, B interakcja/powrót, X statystyki, Start pauza. D-pad i analog w menu.
+- Kontroler Android: lewy analog ruch, prawy atak, A unik/wybór, B interakcja/powrót, X statystyki, Start pauza. D-pad i analog w menu; Y zmienia trudność podczas tworzenia postaci.
 - W pokoju z odblokowanymi drzwiami przejdź przez kolorowe wyjście; po pokonaniu bossa dotknij portalu na środku pokoju albo wybierz Zejdź (B na kontrolerze). Sklep kosztuje 6 monet.
 - GameSir Cyclone 2 i Xiaomi Pad 8 Pro wymagają praktycznej próby fizycznego sterowania.
 
 ## Klasy i build
 Zwiadowca (szybszy unik, krytyki), wojownik (blok), berserker (szał przy niskim HP), mag (przebicie), paladyn (odnawialna tarcza), bard (wzmocnienie po zabójstwie). Różne statystyki startowe HP, obrażeń, szybkości, ataku, obrony i krytyka. Relikty zmieniają statystyki i pociski.
 
-Trzy proceduralne piętra, trzy podstawowe typy wrogów, trzech bossów, 12 reliktów, sklep i permanentna śmierć. Oprawa: własne oryginalne grafiki pixel art, krótkie efekty dźwiękowe; bez muzyki i bez obcych zasobów. Gra nie wymaga internetu poza okresowym sprawdzaniem nowych publicznych wydań GitHuba. Kliknij Sprawdź aktualizacje w menu, aby przejść do nowszego podpisanego APK; Android sam potwierdza instalację.
+Trzy proceduralne piętra, trzy podstawowe typy wrogów, trzech wzmocnionych bossów z trzema fazami, 12 artefaktów, sklep i permanentna śmierć. Trzy tryby trudności (Normalny, Trudny, Koszmar) zmieniają HP i szybkość wrogów oraz tempo ich ataku. Ściany zatrzymują postać i pociski, przepaści tylko postać (i wrogów). Otwarty korytarz środkiem pokoju pozwala dotrzeć do drzwi. Boss oferuje artefakt; maksymalnie sześć slotów, po zapełnieniu należy wskazać artefakt do wymiany lub zrezygnować. Samouczek przed pierwszą grą i w menu. Oprawa: własne oryginalne grafiki pixel art, krótkie efekty dźwiękowe; bez muzyki i bez obcych zasobów. Gra nie wymaga internetu poza okresowym sprawdzaniem nowych publicznych wydań GitHuba. Kliknij Sprawdź aktualizacje w menu, aby przejść do nowszego podpisanego APK; Android sam potwierdza instalację.
 
 ## Budowanie i testy
 ```bash

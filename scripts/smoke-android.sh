@@ -19,8 +19,9 @@ def tap(x,y):
  time.sleep(1)
 def shot(name):
  with open('smoke-results/'+name+'.png','wb') as f:subprocess.run(['adb','exec-out','screencap','-p'],stdout=f,check=True)
-tap(500,370);shot('02-classes');tap(840,550);shot('03-dungeon')
-tap(940,34);shot('04-pause')
+tap(500,350);shot('02-classes');tap(200,350);tap(840,550);shot('03-tutorial')
+tap(800,538);shot('04-tutorial-attack');tap(500,538);shot('05-dungeon')
+tap(940,34);shot('06-pause')
 PY
 adb shell pidof pl.cinderdepths.game.debug
 if adb logcat -d -s AndroidRuntime:E | grep -q 'FATAL EXCEPTION'; then adb logcat -d -s AndroidRuntime:E; exit 1; fi

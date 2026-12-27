@@ -6,8 +6,8 @@ android {
         applicationId 'pl.cinderdepths.game'
         minSdk 26
         targetSdk 35
-        versionCode 2
-        versionName '0.1.1-alpha'
+        versionCode 3
+        versionName '0.2.0-alpha'
     }
     signingConfigs {
         if (System.getenv('CINDER_KEYSTORE_PATH') && System.getenv('CINDER_RELEASE_PASSWORD')) {

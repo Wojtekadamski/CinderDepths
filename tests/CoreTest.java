@@ -1,5 +1,4 @@
 package pl.cinderdepths.game;
-
 import java.util.*;
 
 public final class CoreTest{
@@ -7,25 +6,36 @@ public final class CoreTest{
     static void ok(boolean b,String label){if(!b)throw new AssertionError(label);checks++;}
     public static void main(String[] args){
         for(int seed=0;seed<500;seed++){
-            Game g=new Game();g.start(Game.Hero.values()[seed%6],"Test",seed);
+            Game g=new Game();g.start(Game.Hero.values()[seed%6],"Test",seed,Game.Difficulty.values()[seed%3]);
             for(int f=1;f<=3;f++){
                 ok(g.rooms.size()==7+2*f,"room count");
                 Set<Game.Room> visited=new HashSet<>();ArrayDeque<Game.Room> q=new ArrayDeque<>();q.add(g.rooms.get(0));visited.add(g.rooms.get(0));
-                while(!q.isEmpty()){Game.Room r=q.remove();for(int d=0;d<4;d++)if(r.exits[d]!=null){ok(r.exits[d].exits[(d+2)%4]==r,"bidirectional");if(visited.add(r.exits[d]))q.add(r.exits[d]);}}
+                while(!q.isEmpty()){Game.Room r=q.remove();for(int d=0;d<4;d++)if(r.exits[d]!=null){ok(r.exits[d].exits[(d+2)%4]==r,"bidirectional");if(visited.add(r.exits[d]))q.add(r.exits[d]);}
+                    if(r.type==Game.RoomType.FIGHT||r.type==Game.RoomType.BOSS){
+                        ok(r.obstacles.stream().anyMatch(o->o.type==Game.ObstacleType.WALL),"wall");
+                        ok(r.obstacles.stream().anyMatch(o->o.type==Game.ObstacleType.PIT),"pit");
+                        for(Game.Obstacle o:r.obstacles){ok(!o.overlaps(Game.W/2,Game.H/2,37),"boss center clear");
+                            for(int d=0;d<4;d++){float x=d==1?Game.W-35:d==3?35:Game.W/2,y=d==0?35:d==2?Game.H-35:Game.H/2;ok(!o.overlaps(x,y,Game.R+8),"door clear");}
+                        }
+                    }
+                }
                 ok(visited.size()==g.rooms.size(),"connected");
                 ok(g.rooms.stream().filter(r->r.type==Game.RoomType.BOSS).count()==1,"boss");
                 ok(g.rooms.stream().filter(r->r.type==Game.RoomType.TREASURE).count()==1,"treasure");
                 ok(g.rooms.stream().filter(r->r.type==Game.RoomType.SHOP).count()==1,"shop");
                 Game.Room boss=g.rooms.stream().filter(r->r.type==Game.RoomType.BOSS).findFirst().orElseThrow();
                 g.enter(boss,2);ok(g.enemies.size()==1&&g.enemies.get(0).type==f+2,"boss type");
-                g.enemies.get(0).hp=0;g.step(.016f,0,0,0,0,false);ok(boss.cleared,"boss clear");
+                g.enemies.get(0).hp=0;g.step(.016f,0,0,0,0,false);ok(boss.cleared&&g.mode==Game.Mode.RELIC&&boss.offers.length==3,"boss drops artifact");
+                g.chooseRelic(0);ok(boss.taken&&g.inventory.size()==f,"boss loot");
                 g.interact();ok(f==3?g.mode==Game.Mode.VICTORY:g.floor==f+1,"next floor/victory");
             }
         }
         Game g=new Game();g.start(Game.Hero.MAGE,"Test",5);ok(g.pierce==2,"mage passive");
         float dmg=g.damage,rate=g.rate;int max=g.maxHp;g.apply(Game.Relic.EMBER);ok(g.damage==dmg+7,"damage");g.apply(Game.Relic.FROST);ok(g.slow&&g.rate>rate,"frost");g.apply(Game.Relic.SEED);ok(g.maxHp==max+2&&g.hp==g.maxHp,"HP");g.apply(Game.Relic.LANCE);ok(g.pierce==3,"pierce");g.apply(Game.Relic.SPLIT);ok(g.split==1,"split");g.apply(Game.Relic.BOOTS);ok(g.dashCooldown<3,"dash");
-        Game.Room tr=g.rooms.stream().filter(r->r.type==Game.RoomType.TREASURE).findFirst().orElseThrow();g.enter(tr,1);ok(g.mode==Game.Mode.RELIC,"treasure modal");g.chooseRelic(0);ok(tr.taken&&g.mode==Game.Mode.PLAY,"choose relic");int count=g.relics.values().stream().mapToInt(Integer::intValue).sum();g.chooseRelic(0);ok(g.relics.values().stream().mapToInt(Integer::intValue).sum()==count,"no duplicate");
-        Game.Room shop=g.rooms.stream().filter(r->r.type==Game.RoomType.SHOP).findFirst().orElseThrow();g.enter(shop,1);g.interact();g.coins=5;g.chooseRelic(0);ok(!shop.taken&&g.coins==5,"cannot afford");g.coins=6;g.chooseRelic(1);ok(shop.taken&&g.coins==0,"purchase");
+        ok(g.inventory.size()==6,"cap");g.apply(Game.Relic.EMBER);ok(g.inventory.size()==6&&g.damage==dmg+7,"cannot acquire seventh directly");
+        Game.Room tr=g.rooms.stream().filter(r->r.type==Game.RoomType.TREASURE).findFirst().orElseThrow();g.enter(tr,1);ok(g.mode==Game.Mode.RELIC,"treasure modal");tr.offers[0]=Game.Relic.WING;g.chooseRelic(0);ok(g.mode==Game.Mode.REPLACE&&g.inventory.size()==6&&!tr.taken,"requires replacement");g.cancelOffer();ok(g.mode==Game.Mode.RELIC&&!tr.taken,"cancel");
+        g.chooseRelic(0);g.replaceRelic(0);ok(tr.taken&&g.mode==Game.Mode.PLAY&&g.inventory.size()==6&&g.damage==dmg&&g.speed==Game.Hero.MAGE.speed+32,"replace removes old stats");int count=g.inventory.size();g.chooseRelic(0);ok(g.inventory.size()==count,"no duplicate");
+        Game.Room shop=g.rooms.stream().filter(r->r.type==Game.RoomType.SHOP).findFirst().orElseThrow();g.enter(shop,1);g.interact();g.coins=5;g.chooseRelic(0);ok(!shop.taken&&g.coins==5,"cannot afford");g.coins=6;g.chooseRelic(1);ok(g.coins==6&&g.mode==Game.Mode.REPLACE,"no charge before confirmation");g.replaceRelic(2);ok(shop.taken&&g.coins==0&&g.inventory.size()==6,"purchase replacement");
         g.start(Game.Hero.PALADIN,"P",8);int hp=g.hp;g.hurt();ok(g.hp==hp&&!g.shield,"shield");for(int i=0;i<800;i++)g.step(.016f,0,0,0,0,false);ok(g.shield,"shield recharge");
         g.start(Game.Hero.BERSERKER,"B",9);g.hp=g.maxHp/2;ok(g.attackDamage()>g.damage&&g.attackRate()>g.rate,"rage");
         g.start(Game.Hero.BARD,"B",10);g.bardTime=5;ok(g.attackRate()>g.rate,"bard");
@@ -33,10 +43,17 @@ public final class CoreTest{
         g.start(Game.Hero.WARRIOR,"W",12);ok(g.guard>.1&&g.maxHp>5,"warrior");
         Game.Room fight=g.rooms.stream().filter(r->r.type==Game.RoomType.FIGHT).findFirst().orElseThrow();g.enter(fight,1);int ec=g.enemies.size();for(int i=0;i<ec;i++)g.enemies.get(i).hp=0;g.step(.016f,0,0,0,0,false);ok(fight.cleared&&g.kills==ec,"combat clear");g.hp=0;g.step(.016f,0,0,0,0,false);ok(g.mode==Game.Mode.DEAD,"permadeath");
         g.start(Game.Hero.SCOUT,"S",99);Game.Room start=g.current;int d=0;while(start.exits[d]==null)d++;g.roomLock=0;g.x=d==1?Game.W-14:d==3?14:Game.W/2;g.y=d==0?14:d==2?Game.H-14:Game.H/2;g.step(.05f,Game.DX[d],Game.DY[d],0,0,false);ok(g.current==start.exits[d],"door transition");
-        // Fire and hostile projectile collision under actual simulation.
-        Game.Room room=g.current;g.enemies.clear();room.cleared=false;g.x=100;g.y=200;g.enemies.add(new Game.Enemy(2,220,200,12,16,99));g.fireCd=0;
+        Game.Room room=g.current;g.enemies.clear();room.obstacles.clear();room.cleared=false;g.x=100;g.y=200;g.enemies.add(new Game.Enemy(2,220,200,12,16,99));g.fireCd=0;
         for(int i=0;i<45;i++)g.step(.016f,0,0,1,0,false);
         ok(g.enemies.isEmpty()&&room.cleared,"shot hits enemy");
-        System.out.println("PASS: "+checks+" assertions in 500 generated 3-floor runs and combat/class/relic checks");
+        Game.Obstacle wall=new Game.Obstacle(200,100,70,100,Game.ObstacleType.WALL),pit=new Game.Obstacle(400,100,70,100,Game.ObstacleType.PIT);
+        room.obstacles.add(wall);room.obstacles.add(pit);
+        ok(g.move(150,150,180,0,Game.R)[0]<200,"wall blocks player/dash");
+        ok(g.move(350,150,180,0,Game.R)[0]<400,"pit blocks player/dash");
+        ok(g.wallHit(100,150,300,150,5),"wall blocks swept bullets");
+        ok(!g.wallHit(350,150,490,150,5),"pit allows bullets");
+        ok(!g.wallHit(100,50,300,50,5),"clear shot");
+        float prev=0;for(Game.Difficulty diff:Game.Difficulty.values()){g.start(Game.Hero.SCOUT,"S",101,diff);Game.Room boss=g.rooms.stream().filter(r->r.type==Game.RoomType.BOSS).findFirst().orElseThrow();g.enter(boss,2);Game.Enemy e=g.enemies.get(0);ok(e.hp>prev,"difficulty boss HP");prev=e.hp;e.hp=e.maxHp*.25f;g.step(.016f,0,0,0,0,false);ok(e.stage==2,"phase 3");}
+        System.out.println("PASS: "+checks+" assertions in 500 generated 3-floor runs, obstacles, difficulty, class, artifact capacity and combat checks");
     }
 }
