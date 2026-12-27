@@ -222,6 +222,34 @@ public final class CoreTest{
             switch(kind){case ALTAR:ok(g.hp==hpBefore-1&&g.coins==coinBefore+5,"altar exchange");break;case WELL:ok(g.hp==hpBefore+2&&g.coins==coinBefore-3,"well exchange");break;case CARTOGRAPHER:ok(g.coins==coinBefore-2&&g.rooms.stream().anyMatch(r->r.secretRevealed),"cartographer reveals secret");break;}
         }
         ok(seenEvent[0]&&seenEvent[1]&&seenEvent[2],"all events generated");
+        // Meta progression is persistent, additive, and cannot be farmed by reopening an old checkpoint.
+        MetaProfile profile=new MetaProfile();g.start(Game.Hero.MAGE,"Meta",900,Game.Difficulty.NORMAL,Game.RunMode.CLASSIC,0,5001,-1);
+        ok(profile.record(g,false)&&profile.totalRuns==1&&!profile.record(g,false),"profile initial run once");
+        g.kills=50;g.killsByType[0]=45;g.killsByType[6]=5;g.eliteKills=4;g.secretsVisited=3;g.runChronicleMask=7;
+        ok(profile.record(g,false)&&profile.totalKills==50&&profile.totalSecrets==3&&profile.enemyKills[6]==5,"profile aggregates counters");
+        ok(profile.achieved(MetaProfile.Achievement.FIRST_BOSS)&&profile.achieved(MetaProfile.Achievement.KILLS_50)&&(profile.unlockMask()&5)==5,"new relic unlocks");
+        g.kills=25;g.killsByType[0]=20;g.killsByType[6]=3;g.eliteKills=2;g.secretsVisited=1;ok(!profile.record(g,false)&&profile.totalKills==50,"replayed old checkpoint no credit");
+        g.kills=51;g.killsByType[0]=46;g.killsByType[6]=5;g.eliteKills=4;g.secretsVisited=3;ok(profile.record(g,false)&&profile.totalKills==51,"only highwater delta credited");
+        g.mode=Game.Mode.VICTORY;ok(profile.record(g,true)&&profile.classicWins==1&&!profile.record(g,true),"victory exactly once");
+        try{
+            MetaProfile recovered=MetaProfile.decode(profile.encode());ok(recovered.totalKills==51&&recovered.classicWins==1&&recovered.chronicleMask==7&&!recovered.record(g,true),"profile format and run marks survive");
+            byte[] corruptProfile=profile.encode();corruptProfile[20]^=1;boolean invalid=false;try{MetaProfile.decode(corruptProfile);}catch(java.io.IOException e){invalid=true;}ok(invalid,"profile CRC");
+        }catch(java.io.IOException ex){throw new AssertionError(ex);}
+        g.start(Game.Hero.WARRIOR,"Loot",92);g.apply(Game.Relic.ASH_ECHO);ok(!g.inventory.contains(Game.Relic.ASH_ECHO),"locked relic unavailable");
+        for(int i=0;i<100;i++)for(Game.Relic r:g.offer())ok(r.ordinal()<Game.Relic.ASH_ECHO.ordinal(),"locked artifact excluded");
+        g.start(Game.Hero.WARRIOR,"Loot",92,Game.Difficulty.NORMAL,Game.RunMode.CLASSIC,15,5002,-1);g.apply(Game.Relic.ASH_ECHO);ok(g.inventory.contains(Game.Relic.ASH_ECHO)&&g.damage==Game.Hero.WARRIOR.damage+2,"new relic works");
+        Set<Game.Relic> unlockDrops=EnumSet.noneOf(Game.Relic.class);for(int i=0;i<100;i++)unlockDrops.addAll(Arrays.asList(g.offer()));ok(unlockDrops.contains(Game.Relic.EMBER_CROWN)&&unlockDrops.contains(Game.Relic.MAP_SEAL),"unlocked artifacts drop");
+        DailyChallenge daily=DailyChallenge.forDay(21000);Game d1=new Game(),d2=new Game();d1.startDaily(daily,123);d2.startDaily(DailyChallenge.forDay(21000),124);d1.autoAttack=true;
+        ok(d1.runSeed==d2.runSeed&&d1.hero==d2.hero&&d1.runId!=d2.runId&&!d1.autoAttackAvailable()&&d1.difficulty==Game.Difficulty.HARD,"daily rules consistent");
+        for(int f=1;f<=5;f++){
+            d1.floor=d2.floor=f;for(int k=0;k<100;k++)d1.rng.nextInt();d1.generate();d2.generate();
+            ok(d1.rooms.size()==d2.rooms.size(),"daily same room count");
+            for(int i=0;i<d1.rooms.size();i++){Game.Room a=d1.rooms.get(i),b=d2.rooms.get(i);ok(a.x==b.x&&a.y==b.y&&a.seed==b.seed&&a.type==b.type&&Arrays.equals(a.offers,b.offers),"daily same dungeon and shop loot despite combat RNG");}
+        }
+        d1.enter(d1.rooms.get(0),-1);d1.mode=Game.Mode.PLAY;d1.score=456;
+        try{Game restoredDaily=RunSave.decode(RunSave.encode(d1));ok(restoredDaily.runMode==Game.RunMode.DAILY&&restoredDaily.dailyEpochDay==daily.day&&restoredDaily.runId==123&&restoredDaily.isFinalFloor(),"daily checkpoint");}catch(java.io.IOException ex){throw new AssertionError(ex);}
+        profile.record(d1,false);d1.mode=Game.Mode.DEAD;profile.record(d1,true);ok(profile.bestDaily(daily.day)==456&&profile.dailyFinished==1,"daily personal best and completion");
+        d2.score=300;profile.record(d2,false);ok(profile.bestDaily(daily.day)==456,"daily lower score does not replace");
         try{
             g.start(Game.Hero.MAGE,"Save",12345,Game.Difficulty.HARD,Game.RunMode.ENDLESS);g.floor=12;g.generate();g.enter(g.rooms.get(0),-1);
             g.gainXp(600);g.spendStat(Game.Stat.DAMAGE);g.learn(6);g.apply(Game.Relic.SPEAR);g.apply(Game.Relic.GOLEM_CORE);g.x=150;g.y=200;g.coins=18;g.score=1515;g.kills=24;g.hp=3;g.attackCount=13;g.mode=Game.Mode.SKILLS;ok(g.chooseSpecialization(Game.Specialization.POWER),"power specialization at level three");g.abilityCd=5.5f;g.mode=Game.Mode.PLAY;
@@ -237,6 +265,11 @@ public final class CoreTest{
             ok(previous.floor==4&&previous.specialization==Game.Specialization.POWER&&previous.abilityCd==4&&previous.inventory.contains(Game.Relic.SPEAR),"v2 checkpoints migrate");
             ok(RunSave.decode(RunSave.encode(previous)).rooms.size()==previous.rooms.size(),"v2 floor re-saved as v3");
             previous.floor++;previous.generate();ok(previous.rooms.stream().anyMatch(r->r.type==Game.RoomType.SECRET),"legacy run gets new layout next floor");
+            java.io.ByteArrayInputStream raw3=new java.io.ByteArrayInputStream(save);java.io.DataInputStream header3=new java.io.DataInputStream(raw3);
+            header3.skipNBytes(27);header3.readUTF();header3.skipNBytes(82);int off3=save.length-raw3.available();
+            java.io.ByteArrayOutputStream old3=new java.io.ByteArrayOutputStream();old3.write(save,0,off3);old3.write(save,off3+70,save.length-off3-70-8);
+            byte[] bytes3=old3.toByteArray();bytes3[7]=3;java.util.zip.CRC32 crc3=new java.util.zip.CRC32();crc3.update(bytes3);old3.reset();old3.write(bytes3);new java.io.DataOutputStream(old3).writeLong(crc3.getValue());
+            Game legacy3=RunSave.decode(old3.toByteArray());ok(legacy3.floor==g.floor&&legacy3.runId==g.runSeed&&legacy3.specialization==g.specialization&&legacy3.rooms.size()==g.rooms.size(),"v3 checkpoints migrate");
             CloudMerge.Snapshot local=new CloudMerge.Snapshot(0,2000,100,save),emptyRemote=new CloudMerge.Snapshot(0,0,0,null);
             ok(CloudMerge.plan(local,emptyRemote,null).choice==CloudMerge.Choice.UPLOAD_LOCAL,"first sync empty remote");
             CloudMerge.Snapshot remote=new CloudMerge.Snapshot(1,100,300,save);

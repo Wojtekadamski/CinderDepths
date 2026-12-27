@@ -25,10 +25,14 @@ final class GameView extends View {
     private boolean dash,cast,controller,menuAxisLatch,sound=true;
     private ToneGenerator tones;private long soundTime=0;
     private String heroName="";
+    private final MetaProfile profile;
+    private int profileTab,lorePage;
+    private boolean profileDirty,finalizedRun;
+    private final java.security.SecureRandom runIds=new java.security.SecureRandom();
     private boolean hasCheckpoint;private long checkpointStamp=Long.MIN_VALUE;private int bestClassic,bestEndless;private Game.RunMode chosenRunMode=Game.RunMode.CLASSIC;private boolean autoAttack;private Game.Mode settingsReturn=Game.Mode.MENU;private Game.Difficulty chosenDifficulty=Game.Difficulty.NORMAL;private int tutorialPage;private boolean tutorialFromStart;
     GameView(MainActivity host){
         super(host);this.host=host;setFocusable(true);setFocusableInTouchMode(true);requestFocus();
-        hasCheckpoint=host.hasCheckpoint();bestClassic=host.getPreferences(Context.MODE_PRIVATE).getInt("bestClassic",host.getPreferences(Context.MODE_PRIVATE).getInt("best",0));
+        profile=host.loadProfile();hasCheckpoint=host.hasCheckpoint();bestClassic=host.getPreferences(Context.MODE_PRIVATE).getInt("bestClassic",host.getPreferences(Context.MODE_PRIVATE).getInt("best",0));
         bestEndless=host.getPreferences(Context.MODE_PRIVATE).getInt("bestEndless",0);
         chosenRunMode=host.getPreferences(Context.MODE_PRIVATE).getBoolean("endless",false)?Game.RunMode.ENDLESS:Game.RunMode.CLASSIC;
         autoAttack=host.getPreferences(Context.MODE_PRIVATE).getBoolean("autoAttack",false);sound=host.getPreferences(Context.MODE_PRIVATE).getBoolean("sound",true);game.autoAttack=autoAttack;
@@ -36,27 +40,37 @@ final class GameView extends View {
         String[] sprites={"hero","scarab","wraith","spore","golem","sentinel","eclipse","chest","ember","frost","seed","coin","scout","warrior","berserker","mage","paladin","bard","charger","sniper","bat","queen","oracle","blade","spear","blast","golem_core","sentinel_prism","eclipse_eye","queen_heart","oracle_star"};
         for(String s:sprites)try(InputStream in=host.getAssets().open("sprites/"+s+".png")){art.put(s,BitmapFactory.decodeStream(in));}catch(IOException ignored){}
     }
-    void suspend(){checkpoint(true);clearInput();last=0;if(game.mode==Game.Mode.PLAY){game.mode=Game.Mode.PAUSE;selection=0;}invalidate();}
+    void suspend(){recordMeta(false);flushProfile();checkpoint(true);clearInput();last=0;if(game.mode==Game.Mode.PLAY){game.mode=Game.Mode.PAUSE;selection=0;}invalidate();}
     void dispose(){if(tones!=null){tones.release();tones=null;}}
     void clearInput(){moveId=aimId=-1;mx=my=ax=ay=gmx=gmy=gax=gay=0;dash=cast=false;}
     void returnedFromDialog(){requestFocus();last=0;invalidate();}
     void nameChanged(String name){heroName=name;returnedFromDialog();}
-    private int bestForMode(){return game.runMode==Game.RunMode.ENDLESS?bestEndless:bestClassic;}
-    private void saveBest(){if(game.score>bestForMode()){if(game.runMode==Game.RunMode.ENDLESS){bestEndless=game.score;host.getPreferences(Context.MODE_PRIVATE).edit().putInt("bestEndless",bestEndless).apply();}else{bestClassic=game.score;host.getPreferences(Context.MODE_PRIVATE).edit().putInt("bestClassic",bestClassic).apply();}}}
+    private int bestForMode(){return game.runMode==Game.RunMode.DAILY?profile.bestDaily(game.dailyEpochDay):game.runMode==Game.RunMode.ENDLESS?bestEndless:bestClassic;}
+    private void recordMeta(boolean finished){if(game.current!=null&&profile.record(game,finished))profileDirty=true;}
+    private void flushProfile(){if(!profileDirty)return;try{if(host.storeProfile(profile.encode()))profileDirty=false;}catch(IOException ignored){}}
+    private void openProfile(){game.mode=Game.Mode.PROFILE;profileTab=0;lorePage=0;selection=0;clearInput();}
+    private void startDaily(){
+        DailyChallenge daily=DailyChallenge.today();Runnable start=()->{deleteCheckpoint();game.startDaily(daily,runIds.nextLong());game.autoAttack=false;finalizedRun=false;selection=0;clearInput();recordMeta(false);checkpoint(true);};
+        if(hasCheckpoint)host.confirmNewRun(start);else start.run();
+    }
+    private void saveBest(){if(game.runMode==Game.RunMode.DAILY)return;if(game.score>bestForMode()){if(game.runMode==Game.RunMode.ENDLESS){bestEndless=game.score;host.getPreferences(Context.MODE_PRIVATE).edit().putInt("bestEndless",bestEndless).apply();}else{bestClassic=game.score;host.getPreferences(Context.MODE_PRIVATE).edit().putInt("bestClassic",bestClassic).apply();}}}
     @Override protected void onSizeChanged(int w,int h,int ow,int oh){scale=Math.min(w/VW,h/VH);ox=(w-VW*scale)*.5f;oy=(h-VH*scale)*.5f;}
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);long now=System.nanoTime();float dt=last==0?0:Math.min(.045f,(now-last)/1_000_000_000f);last=now;
         if(game.mode==Game.Mode.PLAY){
             float mX=moveId>=0?mx:gmx,mY=moveId>=0?my:gmy,aX=aimId>=0?ax:gax,aY=aimId>=0?ay:gay;
             game.step(dt,mX,mY,aX,aY,dash,cast);dash=cast=false;
-            if(game.event!=0){sfx(game.event);game.event=0;}
-            if(game.mode==Game.Mode.DEAD||game.mode==Game.Mode.VICTORY){selection=0;clearInput();saveBest();deleteCheckpoint();}
-            else if(game.mode==Game.Mode.DEVELOP||game.mode==Game.Mode.RELIC){selection=0;clearInput();}
+            if(game.event!=0){recordMeta(false);sfx(game.event);game.event=0;}
+            if(game.mode==Game.Mode.DEVELOP||game.mode==Game.Mode.RELIC){selection=0;clearInput();}
             if(game.mode==Game.Mode.PLAY&&game.current!=null&&game.current.cleared)checkpoint(false);
+        }
+        if((game.mode==Game.Mode.DEAD||game.mode==Game.Mode.VICTORY)&&!finalizedRun){
+            finalizedRun=true;selection=0;clearInput();recordMeta(true);flushProfile();saveBest();deleteCheckpoint();
         }
         c.drawColor(BG);c.save();c.translate(ox,oy);c.scale(scale,scale);
         if(game.mode==Game.Mode.MENU) menu(c);
         else if(game.mode==Game.Mode.SETTINGS) settings(c);
+        else if(game.mode==Game.Mode.PROFILE) profileScreen(c);
         else if(game.mode==Game.Mode.CLASSES) classes(c);
         else if(game.mode==Game.Mode.TUTORIAL) tutorial(c);
         else{
@@ -96,8 +110,42 @@ final class GameView extends View {
         button(c,335,383,330,49,"SAMOUCZEK",selection==1+shift);
         button(c,335,440,330,49,"SPRAWDŹ AKTUALIZACJE",selection==2+shift);
         button(c,335,497,330,49,"USTAWIENIA",selection==3+shift);
-        text(c,"Rekord klasyk: "+bestClassic+"   •   Bez końca: "+bestEndless+"   •   0.8.0 α",500,558,15,MUTED,false,true);
+        button(c,744,26,232,54,"PROFIL I KRONIKA",selection==4+shift);
+        text(c,"Rekord klasyk: "+bestClassic+"   •   Bez końca: "+bestEndless+"   •   0.9.0 α",500,558,15,MUTED,false,true);
         text(c,"DOTYK  /  KONTROLER",22,576,13,TEAL,true,false);
+    }
+    private void profileScreen(Canvas c){
+        text(c,"PROFIL WĘDROWCA",24,43,32,GOLD,true,false);
+        text(c,"Lokalny profil • "+profile.totalRuns+" wypraw • "+profile.achievementCount()+"/10 osiągnięć",755,43,16,MUTED,false,true);
+        String[] tabs={"OSIĄGNIĘCIA","RELIKWIE","BESTIARIUSZ","KRONIKA","WYZWANIE"};
+        for(int i=0;i<5;i++)button(c,20+i*192,61,184,47,tabs[i],profileTab==i);
+        if(profileTab==0){
+            MetaProfile.Achievement[] all=MetaProfile.Achievement.values();
+            for(int i=0;i<all.length;i++){MetaProfile.Achievement a=all[i];float x=24+(i%2)*480,y=126+(i/2)*77;boolean unlocked=profile.achieved(a);
+                box(c,x,y,464,67,PANEL,unlocked?TEAL:EDGE);text(c,unlocked?"✓":"○",x+22,y+29,20,unlocked?TEAL:MUTED,true,false);text(c,a.title,x+60,y+27,21,unlocked?GOLD:MUTED,true,false);text(c,a.description,x+60,y+49,15,INK,false,false);}
+            text(c,"Zabójstwa "+profile.totalKills+"  •  Elity "+profile.totalEliteKills+"  •  Sekrety "+profile.totalSecrets+"  •  Bez końca "+profile.deepestEndless,500,532,16,TEAL,true,true);
+        }else if(profileTab==1){
+            Game.Relic[] added={Game.Relic.ASH_ECHO,Game.Relic.MAP_SEAL,Game.Relic.BLOOD_AMBER,Game.Relic.EMBER_CROWN};String[] goals={"Pierwszy boss","Odwiedź 5 sekretów","50 zabójstw","Ukończ klasykę"};
+            text(c,"Nowe artefakty pojawią się w kolejnej zwykłej wyprawie",500,143,18,TEAL,true,true);
+            for(int i=0;i<4;i++){Game.Relic r=added[i];float x=24+i%2*480,y=166+i/2*166;boolean unlocked=(profile.unlockMask()&(1<<i))!=0;
+                box(c,x,y,464,148,PANEL,unlocked?TEAL:EDGE);sprite(c,relicArt[r.art],x+60,y+73,80);text(c,r.name,x+115,y+35,23,unlocked?GOLD:MUTED,true,false);wrap(c,r.description,x+115,y+67,327,16,INK,19);text(c,unlocked?"ODBLOKOWANO":"Wymaganie: "+goals[i],x+115,y+115,16,unlocked?TEAL:MUTED,true,false);}
+        }else if(profileTab==2){
+            for(int i=0;i<Lore.ENEMY_NAMES.length;i++){float x=24+(i%2)*480,y=123+(i/2)*67;boolean known=profile.enemyKills[i]>0;
+                box(c,x,y,464,60,PANEL,known?TEAL:EDGE);if(known)sprite(c,actor[i],x+32,y+30,42);else text(c,"?",x+32,y+37,23,MUTED,true,true);
+                text(c,known?Lore.ENEMY_NAMES[i]:"Nieznana istota",x+62,y+23,17,known?GOLD:MUTED,true,false);text(c,known?Lore.ENEMY_LORE[i]:"Pokonaj ją, aby odblokować wpis.",x+62,y+43,12,INK,false,false);if(known)text(c,"×"+profile.enemyKills[i],x+435,y+24,14,TEAL,true,true);}
+        }else if(profileTab==3){
+            text(c,Lore.TITLE,500,162,32,GOLD,true,true);
+            if(lorePage==0){wrap(c,Lore.INTRO,93,207,814,21,INK,30);text(c,"Wędrowcy Popiołu",93,327,20,GOLD,true,false);for(int i=0;i<6;i++)text(c,Lore.MOTIVES[i],93,353+i*25,15,MUTED,false,false);}
+            else{boolean known=(profile.chronicleMask&(1<<(lorePage-1)))!=0;text(c,Lore.CHAPTERS[lorePage-1],500,220,24,TEAL,true,true);wrap(c,known?Lore.PAGES[lorePage-1]:"Nieodkryty wpis. Odnajdź tajny pokój w tym biomie.",105,278,790,23,known?INK:MUTED,32);}
+            button(c,24,492,180,43,"◀ POPRZEDNI",false);text(c,"Strona "+(lorePage+1)+"/6",500,520,17,MUTED,true,true);button(c,796,492,180,43,"NASTĘPNY ▶",false);
+        }else{
+            DailyChallenge d=DailyChallenge.today();image(c,portraits[d.hero.ordinal()],160,165,215,215);
+            text(c,"WYZWANIE DNIA",640,178,34,GOLD,true,true);text(c,d.label()+"  •  UTC",640,214,21,TEAL,true,true);text(c,d.hero.name+"  •  "+d.difficulty.title+"  •  5 pięter",640,257,22,INK,true,true);
+            text(c,"Rekord lokalny: "+profile.bestDaily(d.day)+" pkt",640,303,23,GOLD,true,true);
+            text(c,"Wszyscy mają ten sam seed, klasę i trudność.",640,348,17,MUTED,false,true);text(c,"Bez autoataku i relikwii meta; brak tabeli online.",640,376,17,MUTED,false,true);
+            button(c,340,432,320,58,"ROZPOCZNIJ [A]",true);
+        }
+        button(c,340,551,320,42,"WRÓĆ [B]",false);
     }
     private void classes(Canvas c){
         text(c,"STWÓRZ POSTAĆ",28,49,32,GOLD,true,false);
@@ -200,7 +248,7 @@ final class GameView extends View {
     }
     private void hud(Canvas c){
         text(c,game.name+"  •  "+game.hero.name,22,28,21,classColors[game.hero.ordinal()],true,false);
-        text(c,(game.runMode==Game.RunMode.ENDLESS?"PIĘTRO "+game.floor+" ∞":"PIĘTRO "+game.floor+"/"+Game.FLOORS)+"    •    "+game.kills+" pokonanych    •    "+game.score+" pkt  •  "+game.difficulty.title,22,52,13,MUTED,false,false);
+        text(c,(game.runMode==Game.RunMode.ENDLESS?"PIĘTRO "+game.floor+" ∞":(game.runMode==Game.RunMode.DAILY?"DZIENNE ":"")+"PIĘTRO "+game.floor+"/"+Game.FLOORS)+"    •    "+game.kills+" pokonanych    •    "+game.score+" pkt  •  "+game.difficulty.title,22,52,13,MUTED,false,false);
         text(c,"HP "+game.hp+"/"+game.maxHp,22,82,17,RED,true,false);
         rect(c,106,65,215,16,0xff402a38);rect(c,106,65,215*(float)Math.max(0,game.hp)/game.maxHp,16,RED);
         sprite(c,"coin",366,74,25);text(c,String.valueOf(game.coins),383,80,17,GOLD,true,false);
@@ -234,7 +282,7 @@ final class GameView extends View {
         box(c,853,216,132,34,game.abilityReady()?0xff30443c:PANEL,game.abilityReady()?TEAL:EDGE);
         text(c,game.abilityCd>0?"MOC "+fmt(game.abilityCd)+"s":"MOC [RB]",919,239,16,game.abilityReady()?TEAL:MUTED,true,true);
         if(canInteract())button(c,853,253,132,56,game.nearbySecret()>=0?"SEKRET [B]":game.current.type==Game.RoomType.BOSS?(game.isFinalFloor()?"FINAŁ [B]":"ZEJDŹ [B]"):"OTWÓRZ [B]",true);
-        text(c,(controller?"KONTROLER":"DWA ANALOGI")+(game.autoAttackAvailable()?"  •  AUTO ATAK":autoAttack&&game.difficulty==Game.Difficulty.NIGHTMARE?"  •  AUTO WYŁĄCZONY (KOSZMAR)":""),500,589,12,game.autoAttackAvailable()?TEAL:MUTED,false,true);
+        text(c,(controller?"KONTROLER":"DWA ANALOGI")+(game.autoAttackAvailable()?"  •  AUTO ATAK":game.runMode==Game.RunMode.DAILY?"  •  WYZWANIE DNIA":autoAttack&&game.difficulty==Game.Difficulty.NIGHTMARE?"  •  AUTO WYŁĄCZONY (KOSZMAR)":""),500,589,12,game.autoAttackAvailable()?TEAL:MUTED,false,true);
     }
     private boolean canInteract(){
         return game.current!=null&&game.current.cleared&&(game.nearbySecret()>=0||game.current.type==Game.RoomType.BOSS||game.current.type==Game.RoomType.SHOP||(!game.current.taken&&(game.current.type==Game.RoomType.TREASURE||game.current.type==Game.RoomType.SECRET||game.current.type==Game.RoomType.EVENT)));
@@ -254,7 +302,7 @@ final class GameView extends View {
     private void relicScreen(Canvas c){
         dim(c);boolean shop=game.mode==Game.Mode.SHOP;
         text(c,shop?"KUPIEC POPIOŁU":game.current.type==Game.RoomType.BOSS?"NAGRODA BOSSA":game.current.type==Game.RoomType.SECRET?"UKRYTY SKARB":"WYBIERZ ARTEFAKT",500,103,39,GOLD,true,true);
-        text(c,shop?"Każdy kosztuje 6 monet  •  Masz "+game.coins+"  •  Sloty "+game.inventory.size()+"/6":"Wybierz jeden artefakt  •  Sloty "+game.inventory.size()+"/6",500,140,17,MUTED,false,true);
+        text(c,shop?"Każdy kosztuje 6 monet  •  Masz "+game.coins+"  •  Sloty "+game.inventory.size()+"/6":"Wybierz jeden artefakt  •  Sloty "+game.inventory.size()+"/6",500,140,17,MUTED,false,true);if(game.current.type==Game.RoomType.SECRET)text(c,"Wpis kroniki odkryty — znajdziesz go w Profilu",500,164,15,TEAL,true,true);
         if(game.current.offers==null)return;
         for(int i=0;i<3;i++){float x=65+i*300;Game.Relic r=game.current.offers[i];box(c,x,183,270,265,i==selection?0xff392a38:PANEL,i==selection?GOLD:r.isBossExclusive()?TEAL:EDGE);if(r.isBossExclusive())text(c,"UNIKAT BOSSA",x+135,202,13,TEAL,true,true);image(c,relicArt[r.art],x+80,206,110,110);
             text(c,r.name,x+135,344,23,GOLD,true,true);wrap(c,r.description,x+17,370,235,14,INK,16);
@@ -325,16 +373,16 @@ final class GameView extends View {
         text(c,"Zapis wraca do bezpiecznego pokoju • Start/B — powrót",500,488,16,MUTED,false,true);
     }
     private boolean checkpoint(boolean force){
-        if(!RunSave.canSave(game))return false;
+        if(!RunSave.canSave(game))return false;recordMeta(false);flushProfile();
         long stamp=((long)game.floor<<32)^game.runSeed^Objects.hash(game.current.seed,game.current.taken,game.hp,game.coins,game.kills,game.score,game.level,game.xp,game.points,game.inventory,game.investments,game.specialization,game.current.shopHealed,game.current.shopRerolled,game.rooms.stream().anyMatch(r->r.secretRevealed),Arrays.hashCode(game.skillUnlocked));
         if(!force&&stamp==checkpointStamp)return true;
         try{if(host.storeCheckpoint(RunSave.encode(game))){checkpointStamp=stamp;hasCheckpoint=true;return true;}}catch(IOException ignored){}return false;
     }
     private void deleteCheckpoint(){host.deleteCheckpoint();hasCheckpoint=false;checkpointStamp=Long.MIN_VALUE;}
     private void saveAndExit(){if(!RunSave.canSave(game)){host.notice("Najpierw oczyść pokój i odbierz nagrodę.");return;}if(checkpoint(true)){game.mode=Game.Mode.MENU;selection=0;clearInput();}else host.notice("Nie udało się zapisać gry. Nie zakończono wyprawy.");}
-    private void abandonRun(){saveBest();deleteCheckpoint();game.mode=Game.Mode.MENU;selection=0;clearInput();}
+    private void abandonRun(){recordMeta(false);flushProfile();saveBest();deleteCheckpoint();game.mode=Game.Mode.MENU;selection=0;clearInput();}
     private void resumeSaved(){
-        try{game=RunSave.decode(host.readCheckpoint());game.autoAttack=autoAttack;checkpointStamp=Long.MIN_VALUE;clearInput();selection=0;last=0;}
+        try{game=RunSave.decode(host.readCheckpoint());game.autoAttack=autoAttack;finalizedRun=false;recordMeta(false);flushProfile();checkpointStamp=Long.MIN_VALUE;clearInput();selection=0;last=0;}
         catch(IOException e){host.notice("Nie udało się odczytać zapisu gry. Możesz rozpocząć nową wyprawę.");}
     }
     private void statsScreen(Canvas c){dim(c);text(c,"STATYSTYKI POSTACI",500,75,35,GOLD,true,true);image(c,portraits[game.hero.ordinal()],75,104,235,235);
@@ -354,7 +402,7 @@ final class GameView extends View {
     private void playStart(){
         if(!host.getPreferences(Context.MODE_PRIVATE).getBoolean("tutorialSeen",false)){tutorialFromStart=true;tutorialPage=0;game.mode=Game.Mode.TUTORIAL;clearInput();return;}startRun();
     }
-    private void startRun(){Game.Hero h=Game.Hero.values()[Math.max(0,Math.min(selection,5))];Runnable start=()->{deleteCheckpoint();game.start(h,heroName,System.nanoTime(),chosenDifficulty,chosenRunMode);game.autoAttack=autoAttack;selection=0;clearInput();checkpoint(true);};if(hasCheckpoint){game.mode=Game.Mode.CLASSES;host.confirmNewRun(start);}else start.run();}
+    private void startRun(){Game.Hero h=Game.Hero.values()[Math.max(0,Math.min(selection,5))];Runnable start=()->{deleteCheckpoint();game.start(h,heroName,System.nanoTime(),chosenDifficulty,chosenRunMode,profile.unlockMask(),runIds.nextLong(),-1);game.autoAttack=autoAttack;finalizedRun=false;recordMeta(false);selection=0;clearInput();checkpoint(true);};if(hasCheckpoint){game.mode=Game.Mode.CLASSES;host.confirmNewRun(start);}else start.run();}
     private void nextRunMode(){chosenRunMode=chosenRunMode==Game.RunMode.CLASSIC?Game.RunMode.ENDLESS:Game.RunMode.CLASSIC;host.getPreferences(Context.MODE_PRIVATE).edit().putBoolean("endless",chosenRunMode==Game.RunMode.ENDLESS).apply();}
     private void nextDifficulty(){chosenDifficulty=Game.Difficulty.values()[(chosenDifficulty.ordinal()+1)%Game.Difficulty.values().length];}
     private void finishTutorial(){host.getPreferences(Context.MODE_PRIVATE).edit().putBoolean("tutorialSeen",true).apply();if(tutorialFromStart)startRun();else{game.mode=Game.Mode.MENU;selection=0;}}
@@ -405,7 +453,7 @@ final class GameView extends View {
     private void stats(){game.priorMode=game.mode;game.mode=Game.Mode.STATS;clearInput();}
     void back(){
         if(game.mode==Game.Mode.SETTINGS){game.mode=settingsReturn;selection=0;}
-        else if(game.mode==Game.Mode.CLASSES){game.mode=Game.Mode.MENU;selection=0;}
+        else if(game.mode==Game.Mode.CLASSES||game.mode==Game.Mode.PROFILE){game.mode=Game.Mode.MENU;selection=0;}
         else if(game.mode==Game.Mode.PLAY||game.mode==Game.Mode.PAUSE)pause();
         else if(game.mode==Game.Mode.STATS){game.mode=game.priorMode;selection=0;}
         else if(game.mode==Game.Mode.RELIC||game.mode==Game.Mode.SHOP||game.mode==Game.Mode.REPLACE){game.cancelOffer();selection=0;}
@@ -419,11 +467,19 @@ final class GameView extends View {
     private void tap(float x,float y){
         switch(game.mode){
             case MENU:
+                if(in(x,y,744,26,232,54)){openProfile();break;}
                 if(hasCheckpoint&&in(x,y,520,326,310,49)){resumeSaved();break;}
                 if(in(x,y,hasCheckpoint?170:335,326,hasCheckpoint?310:330,49)){game.mode=Game.Mode.CLASSES;selection=0;}
                 else if(in(x,y,335,383,330,49)){tutorialFromStart=false;tutorialPage=0;game.mode=Game.Mode.TUTORIAL;}
                 else if(in(x,y,335,440,330,49))host.checkUpdates(true);
                 else if(in(x,y,335,497,330,49))openSettings(Game.Mode.MENU);
+                break;
+            case PROFILE:
+                for(int i=0;i<5;i++)if(in(x,y,20+i*192,61,184,47)){profileTab=i;return;}
+                if(in(x,y,340,551,320,42))back();
+                else if(profileTab==3&&in(x,y,24,492,180,43))lorePage=Math.max(0,lorePage-1);
+                else if(profileTab==3&&in(x,y,796,492,180,43))lorePage=Math.min(5,lorePage+1);
+                else if(profileTab==4&&in(x,y,340,432,320,58))startDaily();
                 break;
             case SETTINGS:
                 if(in(x,y,135,125,730,128))toggleAuto();else if(in(x,y,135,270,730,104))toggleSound();else if(in(x,y,330,477,340,55))back();break;
@@ -503,10 +559,11 @@ final class GameView extends View {
             return true;
         }return super.onGenericMotionEvent(e);
     }
-    private void nav(int x,int y){if(game.mode==Game.Mode.TUTORIAL||game.mode==Game.Mode.STATS)return;if(game.mode==Game.Mode.REPLACE&&game.forcedReplaceSlot>=0){selection=game.forcedReplaceSlot;return;}int n=game.mode==Game.Mode.SKILLS?9:game.mode==Game.Mode.CLASSES||game.mode==Game.Mode.REPLACE||game.mode==Game.Mode.DEVELOP?6:game.mode==Game.Mode.PAUSE?5:game.mode==Game.Mode.MENU?(hasCheckpoint?5:4):game.mode==Game.Mode.SHOP?6:game.mode==Game.Mode.EVENT?2:game.mode==Game.Mode.RELIC?4:game.mode==Game.Mode.DEAD||game.mode==Game.Mode.VICTORY?2:3;int delta=game.mode==Game.Mode.SKILLS?3*x+y:game.mode==Game.Mode.CLASSES||game.mode==Game.Mode.REPLACE||game.mode==Game.Mode.DEVELOP?x+3*y:game.mode==Game.Mode.RELIC||game.mode==Game.Mode.SHOP?x+y:y+x;selection=(selection+delta+n)%n;}
+    private void nav(int x,int y){if(game.mode==Game.Mode.PROFILE){if(x!=0)profileTab=Math.floorMod(profileTab+x,5);if(y!=0&&profileTab==3)lorePage=Math.max(0,Math.min(5,lorePage+y));return;}if(game.mode==Game.Mode.TUTORIAL||game.mode==Game.Mode.STATS)return;if(game.mode==Game.Mode.REPLACE&&game.forcedReplaceSlot>=0){selection=game.forcedReplaceSlot;return;}int n=game.mode==Game.Mode.SKILLS?9:game.mode==Game.Mode.CLASSES||game.mode==Game.Mode.REPLACE||game.mode==Game.Mode.DEVELOP?6:game.mode==Game.Mode.PAUSE?5:game.mode==Game.Mode.MENU?(hasCheckpoint?6:5):game.mode==Game.Mode.SHOP?6:game.mode==Game.Mode.EVENT?2:game.mode==Game.Mode.RELIC?4:game.mode==Game.Mode.DEAD||game.mode==Game.Mode.VICTORY?2:3;int delta=game.mode==Game.Mode.SKILLS?3*x+y:game.mode==Game.Mode.CLASSES||game.mode==Game.Mode.REPLACE||game.mode==Game.Mode.DEVELOP?x+3*y:game.mode==Game.Mode.RELIC||game.mode==Game.Mode.SHOP?x+y:y+x;selection=(selection+delta+n)%n;}
     private void confirm(){
         switch(game.mode){
-            case MENU:if(selection==0){game.mode=Game.Mode.CLASSES;selection=0;}else if(hasCheckpoint&&selection==1)resumeSaved();else if(selection==(hasCheckpoint?2:1)){tutorialFromStart=false;tutorialPage=0;game.mode=Game.Mode.TUTORIAL;}else if(selection==(hasCheckpoint?3:2))host.checkUpdates(true);else openSettings(Game.Mode.MENU);break;
+            case MENU:if(selection==0){game.mode=Game.Mode.CLASSES;selection=0;}else if(hasCheckpoint&&selection==1)resumeSaved();else if(selection==(hasCheckpoint?2:1)){tutorialFromStart=false;tutorialPage=0;game.mode=Game.Mode.TUTORIAL;}else if(selection==(hasCheckpoint?3:2))host.checkUpdates(true);else if(selection==(hasCheckpoint?4:3))openSettings(Game.Mode.MENU);else openProfile();break;
+            case PROFILE:if(profileTab==4)startDaily();break;
             case SETTINGS:if(selection==0)toggleAuto();else if(selection==1)toggleSound();else back();break;
             case CLASSES:playStart();break;
             case TUTORIAL:nextTutorial();break;
@@ -528,8 +585,8 @@ final class GameView extends View {
             case KeyEvent.KEYCODE_BUTTON_B:controller=true;if(game.mode==Game.Mode.PLAY){clearInput();game.interact();selection=0;}else back();return true;
             case KeyEvent.KEYCODE_BUTTON_START:controller=true;if(game.mode==Game.Mode.PLAY||game.mode==Game.Mode.PAUSE)pause();return true;
             case KeyEvent.KEYCODE_BUTTON_X:controller=true;if(game.mode==Game.Mode.PLAY)stats();return true;
-            case KeyEvent.KEYCODE_BUTTON_L1:controller=true;if(game.mode==Game.Mode.CLASSES)nextRunMode();else if(game.mode==Game.Mode.SKILLS)game.chooseSpecialization(Game.Specialization.POWER);return true;
-            case KeyEvent.KEYCODE_BUTTON_R1:controller=true;if(game.mode==Game.Mode.PLAY)cast=true;else if(game.mode==Game.Mode.SKILLS)game.chooseSpecialization(Game.Specialization.TEMPO);return true;
+            case KeyEvent.KEYCODE_BUTTON_L1:controller=true;if(game.mode==Game.Mode.CLASSES)nextRunMode();else if(game.mode==Game.Mode.SKILLS)game.chooseSpecialization(Game.Specialization.POWER);else if(game.mode==Game.Mode.PROFILE)profileTab=Math.floorMod(profileTab-1,5);return true;
+            case KeyEvent.KEYCODE_BUTTON_R1:controller=true;if(game.mode==Game.Mode.PLAY)cast=true;else if(game.mode==Game.Mode.SKILLS)game.chooseSpecialization(Game.Specialization.TEMPO);else if(game.mode==Game.Mode.PROFILE)profileTab=Math.floorMod(profileTab+1,5);return true;
             case KeyEvent.KEYCODE_BUTTON_Y:controller=true;if(game.mode==Game.Mode.CLASSES)nextDifficulty();else if(game.mode==Game.Mode.PLAY)openDevelopment();else if(game.mode==Game.Mode.DEVELOP){game.mode=Game.Mode.SKILLS;selection=0;}else if(game.mode==Game.Mode.SKILLS){game.mode=Game.Mode.DEVELOP;selection=0;}return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:if(game.mode!=Game.Mode.PLAY)nav(-1,0);else gmx=-1;return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT:if(game.mode!=Game.Mode.PLAY)nav(1,0);else gmx=1;return true;

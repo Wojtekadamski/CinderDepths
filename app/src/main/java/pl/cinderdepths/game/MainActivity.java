@@ -39,6 +39,27 @@ public final class MainActivity extends Activity {
         EditText name=new EditText(this);name.setSingleLine(true);name.setText(old);name.setHint("np. Ash");name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(18)});
         new AlertDialog.Builder(this).setTitle("Imię postaci").setView(name).setPositiveButton("Zapisz",(d,w)->view.nameChanged(name.getText().toString())).setNegativeButton("Anuluj",null).setOnDismissListener(d->view.returnedFromDialog()).show();
     }
+    private boolean profileWritable=true;
+    MetaProfile loadProfile(){
+        File f=new File(getFilesDir(),"profile.cdp");
+        try{if(!f.isFile())return new MetaProfile();if(f.length()>65536)throw new IOException("Profile too large");return MetaProfile.decode(java.nio.file.Files.readAllBytes(f.toPath()));}
+        catch(IOException e){
+            File backup=new File(getFilesDir(),"profile.corrupt."+System.currentTimeMillis());
+            profileWritable=f.renameTo(backup);
+            notice(profileWritable?"Nie udało się odczytać profilu. Zachowano kopię; rozpoczynam nowy profil.":"Nie udało się odczytać profilu. Oryginał zachowano bez nadpisywania.");
+            return new MetaProfile();
+        }
+    }
+    boolean storeProfile(byte[] data){
+        if(!profileWritable||data.length>65536)return false;
+        File file=new File(getFilesDir(),"profile.cdp"),tmp=new File(getFilesDir(),"profile.tmp");
+        try{
+            try(FileOutputStream out=new FileOutputStream(tmp)){out.write(data);out.getFD().sync();}
+            try{java.nio.file.Files.move(tmp.toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING,java.nio.file.StandardCopyOption.ATOMIC_MOVE);}
+            catch(java.nio.file.AtomicMoveNotSupportedException e){java.nio.file.Files.move(tmp.toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);}
+            return true;
+        }catch(IOException e){tmp.delete();return false;}
+    }
     private File checkpointFile(){return new File(getFilesDir(),"checkpoint.cdr");}
     boolean hasCheckpoint(){return checkpointFile().isFile();}
     byte[] readCheckpoint() throws IOException{

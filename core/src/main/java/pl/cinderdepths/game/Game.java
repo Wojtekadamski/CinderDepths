@@ -42,11 +42,15 @@ public final class Game {
         SENTINEL_PRISM("Pryzmat Strażnika","Co 4. atak: dodatkowy kryształ z 2 przebiciami",7),
         ECLIPSE_EYE("Oko Zaćmienia","Trafienie krytyczne: +25% tempa na 3 s",8),
         QUEEN_HEART("Serce Roju","Trafienia zatruwają wrogów na 2,5 s",9),
-        ORACLE_STAR("Gwiazda Wyroczni","Co 5. atak: trzy runiczne promienie",10);
+        ORACLE_STAR("Gwiazda Wyroczni","Co 5. atak: trzy runiczne promienie",10),
+        ASH_ECHO("Echo popiołu","+2 obrażenia i +5 pkt proc. krytyka",0),
+        MAP_SEAL("Pieczęć kartografa","+20 szybkości; -15% czasu uniku",1),
+        BLOOD_AMBER("Krwawy bursztyn","+1 maks. HP i +0,35 ataku/s",2),
+        EMBER_CROWN("Korona iskry","+5 obrażeń i +6 pkt proc. bloku",0);
         public final String name,description;public final int art;
         Relic(String n,String d,int a){name=n;description=d;art=a;}
         public boolean isWeapon(){return this==BLADE||this==SPEAR||this==BLAST;}
-        public boolean isBossExclusive(){return ordinal()>=GOLEM_CORE.ordinal();}
+        public boolean isBossExclusive(){return ordinal()>=GOLEM_CORE.ordinal()&&ordinal()<=ORACLE_STAR.ordinal();}
     }
     /** A class-specific active ability, unlocked from the start of every run. */
     public enum Ability {
@@ -70,7 +74,7 @@ public final class Game {
         public final Relic first,second;public final String title,description;
         Synergy(Relic a,Relic b,String t,String d){first=a;second=b;title=t;description=d;}
     }
-    public enum RunMode { CLASSIC("Klasyk"), ENDLESS("Bez końca");public final String title;RunMode(String t){title=t;} }
+    public enum RunMode { CLASSIC("Klasyk"), ENDLESS("Bez końca"), DAILY("Wyzwanie dnia");public final String title;RunMode(String t){title=t;} }
     public enum Weapon { EMBER("POCISK"),BLADE("MIECZ"),SPEAR("WŁÓCZNIA"),BLAST("WYBUCH");public final String title;Weapon(String title){this.title=title;} }
     public enum Difficulty {
         NORMAL("Normalny",1f,1f,1f,1f,1f), HARD("Trudny",1.3f,1.42f,1.14f,.80f,1.18f), NIGHTMARE("Koszmar",1.65f,1.8f,1.26f,.64f,1.38f);
@@ -137,7 +141,7 @@ public final class Game {
             return lo<=hi;
         }
     }
-    public enum Mode { MENU,SETTINGS,CLASSES,TUTORIAL,PLAY,RELIC,SHOP,REPLACE,DEVELOP,SKILLS,PAUSE,DEAD,VICTORY,STATS,EVENT }
+    public enum Mode { MENU,SETTINGS,CLASSES,TUTORIAL,PLAY,RELIC,SHOP,REPLACE,DEVELOP,SKILLS,PAUSE,DEAD,VICTORY,STATS,EVENT,PROFILE }
     public static final class Room {
         public final int x,y,seed; public RoomType type=RoomType.FIGHT;
         public boolean seen,cleared,taken,secretRevealed,shopHealed,shopRerolled; public int distance;
@@ -181,6 +185,9 @@ public final class Game {
     public int level=1,xp,points;public boolean levelPrompt,autoAttack;
     public Specialization specialization=Specialization.NONE;
     public float abilityCd,abilityTime,abilityFlash,trapClock;public int trapWave;
+    public long runId,dailyEpochDay=-1;
+    public int runUnlockMask,eliteKills,secretsVisited,runChronicleMask;
+    public final int[] killsByType=new int[11];
     public final EnumMap<Stat,Integer> investments=new EnumMap<>(Stat.class);public final boolean[] skillUnlocked=new boolean[9];
     public Hero hero=Hero.SCOUT;public Mode mode=Mode.MENU;public Mode priorMode=Mode.PLAY;
     public Room current;public int floor=1,coins,kills,hp,maxHp,score,event,roomsCleared;
@@ -195,7 +202,12 @@ public final class Game {
     public static float distance(float x,float y,float x2,float y2){return len(x-x2,y-y2);}
     public void start(Hero h,String name,long seed){start(h,name,seed,Difficulty.NORMAL,RunMode.CLASSIC);}
     public void start(Hero h,String name,long seed,Difficulty difficulty){start(h,name,seed,difficulty,RunMode.CLASSIC);}
-    public void start(Hero h,String name,long seed,Difficulty difficulty,RunMode runStyle){
+    public void start(Hero h,String name,long seed,Difficulty difficulty,RunMode runStyle){start(h,name,seed,difficulty,runStyle,0,seed,-1);}
+    public void startDaily(DailyChallenge daily,long id){start(daily.hero,"Wędrowiec",daily.seed,daily.difficulty,RunMode.DAILY,0,id,daily.day);}
+    public void start(Hero h,String name,long seed,Difficulty difficulty,RunMode runStyle,int unlockMask,long id,long day){
+        if(runStyle==RunMode.DAILY){DailyChallenge daily=DailyChallenge.forDay(day);if(seed!=daily.seed||h!=daily.hero||difficulty!=daily.difficulty)throw new IllegalArgumentException("Invalid daily run");unlockMask=0;}
+        runId=id;dailyEpochDay=runStyle==RunMode.DAILY?day:-1;runUnlockMask=unlockMask&15;
+        eliteKills=secretsVisited=runChronicleMask=0;Arrays.fill(killsByType,0);
         specialization=Specialization.NONE;abilityCd=abilityTime=abilityFlash=0;
         this.runMode=runStyle;
         this.difficulty=difficulty;inventory.clear();pendingRelic=null;offerMode=null;weapon=Weapon.EMBER;forcedReplaceSlot=-1;slashTime=blastTime=eclipseBuff=0;attackCount=0;level=1;xp=points=0;levelPrompt=false;investments.clear();Arrays.fill(skillUnlocked,false);
@@ -206,11 +218,16 @@ public final class Game {
     }
     public int biomeIndex(){return Math.floorMod(floor-1,FLOORS);}
     public int cycle(){return 1+(Math.max(1,floor)-1)/FLOORS;}
-    public boolean isFinalFloor(){return runMode==RunMode.CLASSIC&&floor>=FLOORS;}
+    public boolean isFinalFloor(){return runMode!=RunMode.ENDLESS&&floor>=FLOORS;}
     float endlessScale(){return runMode==RunMode.ENDLESS&&floor>FLOORS?1f+.10f*(floor-FLOORS):1f;}
     float bossScale(){return runMode==RunMode.ENDLESS&&floor>FLOORS?1f+.075f*(floor-FLOORS):1f;}
     int combatTier(){return Math.min(floor,12);}
     public void generate(){
+        if(runMode!=RunMode.DAILY){generateLayout();return;}
+        ReplayRandom combat=rng;rng=new ReplayRandom(runSeed^0x9e3779b97f4a7c15L*(long)floor);
+        try{generateLayout();}finally{rng=combat;}
+    }
+    private void generateLayout(){
         rooms.clear();grid.clear();
         Room start=new Room(0,0,rng.nextInt());start.type=RoomType.START;start.cleared=true;rooms.add(start);grid.put(key(0,0),start);
         int target=roomCount(floor),d=rng.nextInt(4),side=(d+(rng.nextBoolean()?1:3))%4;
@@ -281,10 +298,15 @@ public final class Game {
     public boolean canShopReroll(){return mode==Mode.SHOP&&current!=null&&current.type==RoomType.SHOP&&!current.shopRerolled&&!current.taken&&coins>=4;}
     public boolean shopHeal(){if(!canShopHeal())return false;coins-=3;hp=Math.min(maxHp,hp+2);current.shopHealed=true;event=4;return true;}
     public boolean shopReroll(){
-        if(!canShopReroll())return false;Relic[] prior=current.offers;Relic[] next=offer();
+        if(!canShopReroll())return false;
+        ReplayRandom combat=rng;if(runMode==RunMode.DAILY)rng=new ReplayRandom(runSeed^((long)current.seed<<32)^0x5245524f4c4cL);
+        try{return rerollFromRandom();}finally{if(runMode==RunMode.DAILY)rng=combat;}
+    }
+    private boolean rerollFromRandom(){
+        Relic[] prior=current.offers;Relic[] next=offer();
         // Always replace at least one choice, even in the improbable event of identical sets.
         for(int k=0;k<8&&new HashSet<>(Arrays.asList(prior)).equals(new HashSet<>(Arrays.asList(next)));k++)next=offer();
-        if(new HashSet<>(Arrays.asList(prior)).equals(new HashSet<>(Arrays.asList(next)))){for(Relic r:Relic.values())if(!r.isBossExclusive()&&!Arrays.asList(prior).contains(r)){next[0]=r;break;}}
+        if(new HashSet<>(Arrays.asList(prior)).equals(new HashSet<>(Arrays.asList(next)))){for(Relic r:Relic.values())if(!r.isBossExclusive()&&relicAvailable(r)&&!Arrays.asList(prior).contains(r)){next[0]=r;break;}}
         current.offers=next;coins-=4;current.shopRerolled=true;event=4;return true;
     }
     void generateObstacles(Room r){
@@ -310,18 +332,29 @@ public final class Game {
             if(!blocked(px,ny,radius))py=ny;
         }return new float[]{px,py};
     }
+    public boolean relicAvailable(Relic r){
+        if(r.ordinal()<Relic.ASH_ECHO.ordinal())return true;
+        int bit=1<<(r.ordinal()-Relic.ASH_ECHO.ordinal());return runMode!=RunMode.DAILY&&(runUnlockMask&bit)!=0;
+    }
     Relic[] offer(){
-        ArrayList<Relic> pool=new ArrayList<>(Arrays.asList(Relic.values()));pool.removeIf(Relic::isBossExclusive);Collections.shuffle(pool,rng);
+        ArrayList<Relic> pool=new ArrayList<>(Arrays.asList(Relic.values()));pool.removeIf(r->r.isBossExclusive()||!relicAvailable(r));Collections.shuffle(pool,rng);
         return new Relic[]{pool.get(0),pool.get(1),pool.get(2)};
     }
     Relic[] bossOffer(){
-        ArrayList<Relic> pool=new ArrayList<>(Arrays.asList(Relic.values()));pool.removeIf(r->r.isWeapon()||r.isBossExclusive());Collections.shuffle(pool,rng);
+        if(runMode!=RunMode.DAILY)return bossOfferFromRandom();
+        ReplayRandom combat=rng;rng=new ReplayRandom(runSeed^((long)current.seed<<32)^0x5b05b05L);
+        try{return bossOfferFromRandom();}finally{rng=combat;}
+    }
+    private Relic[] bossOfferFromRandom(){
+        ArrayList<Relic> pool=new ArrayList<>(Arrays.asList(Relic.values()));pool.removeIf(r->r.isWeapon()||r.isBossExclusive()||!relicAvailable(r));Collections.shuffle(pool,rng);
         ArrayList<Relic> weapons=new ArrayList<>(Arrays.asList(Relic.BLADE,Relic.SPEAR,Relic.BLAST));weapons.removeIf(inventory::contains);Collections.shuffle(weapons,rng);
         Relic unique=new Relic[]{Relic.GOLEM_CORE,Relic.SENTINEL_PRISM,Relic.ECLIPSE_EYE,Relic.QUEEN_HEART,Relic.ORACLE_STAR}[biomeIndex()];
         return new Relic[]{unique,pool.get(0),weapons.isEmpty()?Relic.BLADE:weapons.get(0)};
     }
     public void enter(Room room,int from){
-        current=room;current.seen=true;enemies.clear();shots.clear();sparks.clear();hazards.clear();friendlyRays.clear();roomLock=.4f;fireCd=.18f;trapClock=1.5f;trapWave=0;dashTime=0;hitFlash=0;slashTime=blastTime=abilityTime=abilityFlash=0;
+        current=room;
+        if(!room.seen&&room.type==RoomType.SECRET){secretsVisited++;runChronicleMask|=1<<biomeIndex();event=4;}
+        current.seen=true;enemies.clear();shots.clear();sparks.clear();hazards.clear();friendlyRays.clear();roomLock=.4f;fireCd=.18f;trapClock=1.5f;trapWave=0;dashTime=0;hitFlash=0;slashTime=blastTime=abilityTime=abilityFlash=0;
         x=W/2;y=H/2;
         if(from==0)y=35;else if(from==1)x=W-35;else if(from==2)y=H-35;else if(from==3)x=35;
         if(room.type==RoomType.SECRET)room.secretRevealed=true;
@@ -361,7 +394,7 @@ public final class Game {
     public void chooseRelic(int i){
         if((mode!=Mode.RELIC&&mode!=Mode.SHOP)||current==null||current.taken||current.offers==null||i<0||i>2)return;
         if(mode==Mode.SHOP&&coins<6)return;
-        Relic candidate=current.offers[i];if(candidate.isBossExclusive()&&inventory.contains(candidate))return;forcedReplaceSlot=-1;
+        Relic candidate=current.offers[i];if(!relicAvailable(candidate))return;if(candidate.isBossExclusive()&&inventory.contains(candidate))return;forcedReplaceSlot=-1;
         if(candidate.isWeapon())for(int slot=0;slot<inventory.size();slot++)if(inventory.get(slot).isWeapon()){forcedReplaceSlot=slot;break;}
         if(forcedReplaceSlot>=0||inventory.size()>=CAPACITY){pendingRelic=candidate;offerMode=mode;mode=Mode.REPLACE;return;}
         acceptRelic(current.offers[i],mode,-1);
@@ -381,7 +414,7 @@ public final class Game {
         rebuildStats(r);current.taken=true;resumeAfterReward();event=4;
     }
     private void resumeAfterReward(){mode=levelPrompt?Mode.DEVELOP:Mode.PLAY;levelPrompt=false;}
-    public void apply(Relic r){if(inventory.size()>=CAPACITY||r.isWeapon()&&inventory.stream().anyMatch(Relic::isWeapon)||r.isBossExclusive()&&inventory.contains(r))return;inventory.add(r);rebuildStats(r);}
+    public void apply(Relic r){if(!relicAvailable(r)||inventory.size()>=CAPACITY||r.isWeapon()&&inventory.stream().anyMatch(Relic::isWeapon)||r.isBossExclusive()&&inventory.contains(r))return;inventory.add(r);rebuildStats(r);}
     void rebuildStats(Relic newItem){
         int oldHp=hp;
         relics.clear();maxHp=hero.hp;damage=hero.damage;speed=hero.speed;rate=hero.rate;guard=hero.guard;crit=hero.crit;
@@ -405,6 +438,10 @@ public final class Game {
                 case SPEAR:weapon=Weapon.SPEAR;break;
                 case BLAST:weapon=Weapon.BLAST;break;
                 case GOLEM_CORE:case SENTINEL_PRISM:case ECLIPSE_EYE:case QUEEN_HEART:case ORACLE_STAR:break;
+                case ASH_ECHO:damage+=2;crit+=.05f;break;
+                case MAP_SEAL:speed+=20;dashCooldown=Math.max(.65f,dashCooldown*.85f);break;
+                case BLOOD_AMBER:maxHp++;rate+=.35f;break;
+                case EMBER_CROWN:damage+=5;guard+=.06f;break;
             }
         }
         maxHp+=investments.getOrDefault(Stat.HEALTH,0);
@@ -502,7 +539,7 @@ public final class Game {
     public float attackDamage(){return damage*(hero==Hero.BERSERKER&&abilityTime>0?1.35f:1)*(rageActive()?(skillUnlocked[7]?1.85f:1.5f):1)*(weapon==Weapon.BLADE?1.65f:weapon==Weapon.BLAST?.85f:weapon==Weapon.SPEAR?.95f:1);}
     public float attackRate(){return Math.min(12f,rate*(hero==Hero.BERSERKER&&abilityTime>0?1.20f:hero==Hero.BARD&&abilityTime>0?1.45f:1)*(rageActive()?(skillUnlocked[7]?1.45f:1.3f):1)*(hero==Hero.BARD&&bardTime>0?(skillUnlocked[7]?1.45f:1.25f):1)*(weapon==Weapon.BLADE?.70f:weapon==Weapon.BLAST?.72f:weapon==Weapon.SPEAR?.9f:1)*(eclipseBuff>0?1.25f:1));}
     /** Optional assistance is deliberately disabled in Nightmare, regardless of preference. */
-    public boolean autoAttackAvailable(){return autoAttack&&difficulty!=Difficulty.NIGHTMARE;}
+    public boolean autoAttackAvailable(){return autoAttack&&difficulty!=Difficulty.NIGHTMARE&&runMode!=RunMode.DAILY;}
     public Enemy autoTarget(){
         if(!autoAttackAvailable()||current==null)return null;
         Enemy best=null;float nearest=Float.POSITIVE_INFINITY;
@@ -558,7 +595,7 @@ public final class Game {
         }
         for(int i=enemies.size()-1;i>=0;i--){
             Enemy e=enemies.get(i);if(e.hp<=0){
-                enemies.remove(i);kills++;gainXp(e.elite?Math.round(xpFor(e.type)*1.65f):xpFor(e.type));score+=isBoss(e.type)?250:e.elite?80:25;if(e.elite)coins+=2;burst(e.x,e.y,0xffdb5964,isBoss(e.type)?35:13);event=2;
+                enemies.remove(i);kills++;if(killsByType[e.type]<Integer.MAX_VALUE)killsByType[e.type]++;if(e.elite&&eliteKills<Integer.MAX_VALUE)eliteKills++;gainXp(e.elite?Math.round(xpFor(e.type)*1.65f):xpFor(e.type));score+=isBoss(e.type)?250:e.elite?80:25;if(e.elite)coins+=2;burst(e.x,e.y,0xffdb5964,isBoss(e.type)?35:13);event=2;
                 if(hero==Hero.BARD){bardTime=skillUnlocked[6]?8:5;if(skillUnlocked[8]&&kills%5==0)hp=Math.min(maxHp,hp+1);}
                 if(rageActive()&&skillUnlocked[8]&&kills%5==0)hp=Math.min(maxHp,hp+1);
                 if(leech>0&&kills%Math.max(3,10-leech)==0)hp=Math.min(maxHp,hp+1);
